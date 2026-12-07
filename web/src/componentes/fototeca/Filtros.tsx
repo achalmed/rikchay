@@ -105,7 +105,7 @@ export default function Filtros({ abierto, alCerrar, consulta, p, ir, total }: P
     <Drawer anchor={angosta ? 'bottom' : 'right'} open={abierto} onClose={alCerrar}
       PaperProps={{ sx: angosta ? { maxHeight: '85dvh', borderTopLeftRadius: 14, borderTopRightRadius: 14 } : { width: 360 } }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2, pt: 1.5, pb: 1, position: 'sticky', top: 0, bgcolor: 'background.paper', zIndex: 1 }}>
-        <Typography sx={{ fontWeight: 650, fontSize: 16, flex: 1 }}>Filtros</Typography>
+        <Typography sx={{ fontWeight: 600, fontSize: 16, flex: 1 }}>Filtros</Typography>
         {puestos.length > 0 && <Button size="small" onClick={() => ir(Object.fromEntries(puestos.map((k) => [k, null])))}>Quitar todos</Button>}
         <IconButton size="small" onClick={alCerrar} aria-label="Cerrar los filtros"><CloseIcon fontSize="small" /></IconButton>
       </Box>

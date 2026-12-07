@@ -1150,7 +1150,36 @@ async def registrar(sesion, ruta: Path, nombre: str, usuario_id: int | None, *, 
         if otra is None:
             raise
         return otra, False
+    # Entró ya como pública (la Semana la traía así): lista para publicar (2026-11-09, «foto.oficial»).
+    await anunciar_oficial(sesion, foto, "", usuario_id)
     return foto, True
+
+
+async def anunciar_oficial(sesion, foto, estado_antes: str, usuario_id: int | None) -> bool:
+    """«foto.oficial» (2026-11-09, el tema «Fotos y videos · Oficiales» del chat): la foto que PASA a «publica» (no la
+    que ya lo era, ni la que está en la papelera) queda lista para publicar. Va por la bandeja, en la transacción de
+    quien llama, con el sobre de la plataforma; la clave es por foto (volver a marcarla pública no la repite). El
+    anfitrión adjunta el original por `archivo` («medios.v2».ruta_original). → si la contó. Sin commit."""
+    from tiqsi.bandeja_sql import guardar
+
+    from rikchay.modelos import AlbumFoto, BANDEJA
+
+    if foto.estado != "publica" or estado_antes == "publica" or foto.eliminada_en is not None:
+        return False
+    album = await sesion.get(AlbumFoto, foto.album_id) if foto.album_id else None
+    await guardar(sesion, BANDEJA, "foto.oficial", {
+        "entidad": f"fototeca:foto:{foto.id}", "clave": f"fototeca:foto:{foto.id}:oficial", "usuario_id": usuario_id,
+        "datos": datos_oficial(foto, album.nombre if album is not None else "")}, origen="fototeca")
+    return True
+
+
+def datos_oficial(foto, album: str = "") -> dict:
+    """Lo que cuenta «foto.oficial»: título (o el nombre con que llegó), álbum, fecha de la toma y el original (ruta
+    relativa de la Mediateca, la que acepta `ruta_original`, y su nombre). Puro."""
+    tomada = foto.tomada_en
+    return {"titulo": foto.titulo or Path(foto.nombre_original or "").stem or f"Foto {foto.id}", "album": album or "",
+            "fecha": tomada.isoformat() if hasattr(tomada, "isoformat") else str(tomada or ""), "archivo": foto.archivo,
+            "nombre": foto.nombre_original or Path(foto.archivo).name, "medio": getattr(foto, "medio", "") or "foto"}
 
 
 async def version_editada(sesion, foto, usuario_id: int | None):

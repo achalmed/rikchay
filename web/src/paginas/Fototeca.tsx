@@ -35,6 +35,9 @@ import ListItemButton from '@mui/material/ListItemButton'
 import ListItemIcon from '@mui/material/ListItemIcon'
 import ListItemText from '@mui/material/ListItemText'
 import ListSubheader from '@mui/material/ListSubheader'
+import Divider from '@mui/material/Divider'
+import TuneOutlinedIcon from '@mui/icons-material/TuneOutlined'
+import CheckIcon from '@mui/icons-material/Check'
 import Collapse from '@mui/material/Collapse'
 import Chip from '@mui/material/Chip'
 import Drawer from '@mui/material/Drawer'
@@ -73,7 +76,8 @@ import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import LinkIcon from '@mui/icons-material/Link'
 import BrandingWatermarkOutlinedIcon from '@mui/icons-material/BrandingWatermarkOutlined'
 import CampaignOutlinedIcon from '@mui/icons-material/CampaignOutlined'
-import { api, confirmar, EstadoVacio, Marco, PALETA, rol } from '@qillqa/tiqsi'
+import { api, confirmar, EstadoVacio, Marco, paletaOscura, rol, usarPaleta } from '@qillqa/tiqsi'
+import { SiempreOscuro } from '@qillqa/tiqsi/estilo'
 import Cuadricula, { AGRUPACIONES, type Agrupar } from '../componentes/fototeca/Cuadricula'
 import DialogoSubir, { type Clase as ClaseSubida, type EleccionSubida } from '../componentes/fototeca/DialogoSubir'
 import { carpetaLocal, elegirCarpetaLocal, guardarLocal, idsLocales, olvidarCarpetaLocal, permisoLocal, soportaCopiaLocal } from '../componentes/fototeca/copiaLocal'
@@ -83,6 +87,7 @@ import Editor from '../componentes/fototeca/Editor'
 import {
   type Lugar, ACEPTA, CATEGORIAS_MARCA, COLORES, FORMATOS_PRENSA, ESTADOS, ORDENES, PRESETS, SELECCIONES, esVideo, hexColor, seleccionDeTecla, type Album, type Facetas, type Foto, type Pagina, bajar, exportar, nombreMes, subirFotos, type AvanceSubida,
 } from '../componentes/fototeca/modelo'
+import * as cola from '../componentes/fototeca/colaSubida'
 import Depuracion, { IconoSeleccion } from '../componentes/fototeca/Depuracion'
 import { AvatarCara, urlRecorte } from '../componentes/fototeca/Caras'
 import Popover from '@mui/material/Popover'
@@ -151,6 +156,7 @@ function Panel({ f, p, ir, alNuevoAlbum, retratos }: {
   ir: (cambios: Record<string, string | null>) => void
   alNuevoAlbum: () => void
 }) {
+  const PALETA = usarPaleta()
   const [abiertos, setAbiertos] = useState<Record<string, boolean>>({})
   const [masEtiquetas, setMasEtiquetas] = useState(false)
   const anios = useMemo(() => {
@@ -170,12 +176,13 @@ function Panel({ f, p, ir, alNuevoAlbum, retratos }: {
   const item = (activo: boolean, icono: React.ReactNode, texto: string, n: number | undefined, alPulsar: () => void, clave: string | number = texto) => (
     <ListItemButton key={clave} selected={activo} onClick={alPulsar} sx={{ py: 0.5, borderRadius: 1, mx: 0.5 }}>
       <ListItemIcon sx={{ minWidth: 34, color: activo ? 'primary.main' : undefined }}>{icono}</ListItemIcon>
-      <ListItemText primary={texto} primaryTypographyProps={{ fontSize: 13.5, noWrap: true, fontWeight: activo ? 650 : 400 }} />
-      {n !== undefined && <Typography variant="caption" color="text.secondary">{n}</Typography>}
+      <ListItemText primary={texto} primaryTypographyProps={{ fontSize: 14, noWrap: true, fontWeight: activo ? 600 : 400 }} />
+      {/* En la fila elegida, con el puntero encima, el gris secundario bajaba a 3,96:1 sobre el resalte (2026-11-14). */}
+      {n !== undefined && <Typography variant="caption" color={activo ? 'text.primary' : 'text.secondary'}>{n}</Typography>}
     </ListItemButton>
   )
   const titulo = (t: string, accion?: React.ReactNode) => (
-    <ListSubheader sx={{ lineHeight: '30px', fontSize: 11.5, textTransform: 'uppercase', letterSpacing: 0.6, display: 'flex', alignItems: 'center', bgcolor: 'transparent', position: 'static' }}>
+    <ListSubheader sx={{ lineHeight: '30px', fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.6, display: 'flex', alignItems: 'center', bgcolor: 'transparent', position: 'static' }}>
       <Box sx={{ flex: 1 }}>{t}</Box>
       {accion}
     </ListSubheader>
@@ -194,7 +201,7 @@ function Panel({ f, p, ir, alNuevoAlbum, retratos }: {
       </List>
       {/* Depuración (2026-10-19): se suma a la vista elegida (un álbum, un mes…), como el filtro de digiKam. */}
       <List dense disablePadding subheader={titulo('Selección')}>
-        {SELECCIONES.map((s) => item(p.get('seleccion') === s.valor, <IconoSeleccion valor={s.valor} fontSize="small" sx={{ color: s.color }} />, s.plural,
+        {SELECCIONES.map((s) => item(p.get('seleccion') === s.valor, <IconoSeleccion valor={s.valor} fontSize="small" sx={{ color: PALETA[s.tono] }} />, s.plural,
           f?.seleccion?.[s.valor] ?? 0, () => ir({ seleccion: p.get('seleccion') === s.valor ? null : s.valor }), `sel-${s.valor}`))}
         {item(p.get('seleccion') === 'ninguna', <Box component="span" sx={{ width: 20 }} />, 'Sin marcar', f?.seleccion?.ninguna ?? 0,
           () => ir({ seleccion: p.get('seleccion') === 'ninguna' ? null : 'ninguna' }), 'sel-ninguna')}
@@ -270,7 +277,7 @@ function Panel({ f, p, ir, alNuevoAlbum, retratos }: {
             return (
               <Box key={anio}>
                 <ListItemButton onClick={() => setAbiertos({ ...abiertos, [anio]: !abierto })} sx={{ py: 0.25, mx: 0.5, borderRadius: 1 }}>
-                  <ListItemText primary={anio} primaryTypographyProps={{ fontSize: 13.5, fontWeight: 600 }} />
+                  <ListItemText primary={anio} primaryTypographyProps={{ fontSize: 14, fontWeight: 600 }} />
                   <Typography variant="caption" color="text.secondary" sx={{ mr: 0.5 }}>{meses.reduce((s, m) => s + m.n, 0)}</Typography>
                   {abierto ? <ExpandLessIcon fontSize="small" /> : <ExpandMoreIcon fontSize="small" />}
                 </ListItemButton>
@@ -362,6 +369,9 @@ function DialogoEtiquetar({ abierto, n, etiquetas, personas, alCerrar, alAplicar
 // --- Página ---------------------------------------------------------------------------------
 
 export default function Fototeca() {
+  // La Mediateca es OSCURA en los dos modos (Edison 2026-10-27: «la mediateca y kit de transmisiones por defecto deben
+  // ser modo oscuro, incluso cuando los demás estén en modo claro»): su contenido va en SiempreOscuro.
+  const PALETA = paletaOscura()
   const tema = useTheme()
   const angosta = useMediaQuery(tema.breakpoints.down('md'))
   const [p, setP] = useSearchParams()
@@ -404,6 +414,8 @@ export default function Fototeca() {
   const [locales, setLocales] = useState<Set<number> | null>(null)
   const [copiando, setCopiando] = useState<{ hecho: number; total: number } | null>(null)
   const [menuLocal, setMenuLocal] = useState<HTMLElement | null>(null)
+  // En el celular, orden, agrupación y copia local van en un solo menú «Vista» (Hick, 2026-11-14).
+  const [menuVista, setMenuVista] = useState<HTMLElement | null>(null)
   // «Subir» sube sin preguntar (2026-10-20); solo si se eligió en su menú una Semana de
   // Representación u otra actividad, los archivos esperan en el diálogo a que se diga cuál.
   const [porSubir, setPorSubir] = useState<File[] | null>(null)
@@ -576,9 +588,14 @@ export default function Fototeca() {
     entrada.current?.click()
   }
 
-  async function subirDeVerdad(archivos: File[], eleccion: EleccionSubida) {
+  // La cola que sobrevive al celular (2026-10-22): `retomada` es la tanda guardada que se continúa (ya está en la cola).
+  const [guardada, setGuardada] = useState(false)
+  async function subirDeVerdad(archivos: File[], eleccion: EleccionSubida, retomada?: string) {
     setPorSubir(null)
     setSubida({ fase: 'revisando', listos: 0, archivos: archivos.length, enviado: 0, total: 0, yaEstaban: 0, fallaron: 0 })
+    // La pantalla no se apaga mientras sube (en el celular, apagarse cortaba la subida).
+    const soltar = cola.mantenerDespierto()
+    let lote = retomada ?? ''
     try {
       // Sin actividad, entran sueltas y se ordenan por su fecha (2026-10-20); con ella, a un álbum
       // existente, a uno nuevo que se crea aquí o a la actividad de una semana (su álbum lo pone el servidor).
@@ -587,7 +604,16 @@ export default function Fototeca() {
         const a = await api<Album>('/api/fototeca/albumes', { method: 'POST', body: JSON.stringify({ nombre: eleccion.nuevoAlbum.nombre, fecha: eleccion.nuevoAlbum.fecha }) })
         albumId = a.id
       }
-      const r = await subirFotos(archivos, albumId, setSubida, eleccion.semana)
+      if (!lote) {
+        lote = `${Date.now()}`
+        const extra: Record<string, string> = {}
+        if (albumId) extra.album_id = String(albumId)
+        if (eleccion.semana) { extra.semana_id = String(eleccion.semana.id); extra.actividad = eleccion.semana.actividad }
+        setGuardada(await cola.guardar(lote, archivos, extra))
+      } else {
+        setGuardada(true)
+      }
+      const r = await subirFotos(archivos, albumId, setSubida, eleccion.semana, (a) => void cola.quitar(lote, a))
       // Lo subido desde este equipo también queda en su copia local (Año/Mes), sin volver a bajarlo.
       if (carpeta && r.nuevas.length) {
         const porNombre = new Map(archivos.map((a) => [a.name, a as Blob]))
@@ -622,10 +648,26 @@ export default function Fototeca() {
       avisar('error', e instanceof Error ? e.message : 'No se pudieron subir las fotos.')
       recargar()
     } finally {
+      soltar()
       setSubida(null)
+      setGuardada(false)
       if (entrada.current) entrada.current.value = ''
     }
   }
+  // Al abrir la Mediateca, lo que quedó sin subir (se cerró la pestaña, se recargó o el sistema la descartó) sigue solo.
+  const retomando = useRef(false)
+  useEffect(() => {
+    if (retomando.current) return
+    retomando.current = true
+    void (async () => {
+      for (const t of await cola.pendientes()) {
+        avisar('info', `Retomando la subida: ${t.archivos.length} archivo${t.archivos.length === 1 ? '' : 's'} que quedaron pendientes.`)
+        const semana = t.extra.semana_id ? { id: Number(t.extra.semana_id), actividad: t.extra.actividad ?? '' } : null
+        await subirDeVerdad(t.archivos, { semana, albumId: t.extra.album_id ? Number(t.extra.album_id) : null, nuevoAlbum: null }, t.lote)
+      }
+    })()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   async function lote(cambios: Record<string, unknown>, mensaje: string) {
     const ids = [...seleccion]
@@ -722,241 +764,274 @@ export default function Fototeca() {
   const panelContenido = <Panel f={facetas} p={p} ir={ir} alNuevoAlbum={() => setAlbum({})} retratos={retratos} />
 
   return (
-    <Marco modulo="fototeca" fondo={PALETA.fondo} sinBotonModulo={n > 0 /* la barra de la selección ocupa abajo */}>
-      <Box
-        sx={{ flex: 1, display: 'flex', minHeight: 0, position: 'relative' }}
-        onDragEnter={(e) => { if (!soloLectura && e.dataTransfer.types.includes('Files')) { e.preventDefault(); setArrastrando(true) } }}
-        onDragOver={(e) => { if (arrastrando) e.preventDefault() }}
-        onDragLeave={(e) => { if (e.currentTarget === e.target) setArrastrando(false) }}
-        onDrop={(e) => {
-          e.preventDefault()
-          setArrastrando(false)
-          claseSubida.current = null
-          if (!soloLectura) void subir(e.dataTransfer.files)
-        }}
-      >
-        {!angosta && (
-          <Box component="aside" sx={{ width: 260, flexShrink: 0, borderRight: '1px solid', borderColor: 'divider', bgcolor: 'background.paper', overflowY: 'auto', position: 'sticky', top: 0, alignSelf: 'flex-start', maxHeight: '100dvh' }}>
-            {panelContenido}
-          </Box>
-        )}
-        <Drawer open={angosta && panel} onClose={() => setPanel(false)} PaperProps={{ sx: { width: '82vw', maxWidth: 320 } }}>
-          {panelContenido}
-        </Drawer>
-
-        <Box sx={{ flex: 1, minWidth: 0, px: { xs: 1, sm: 2 }, pb: 10 }}>
-          {/* Barra: buscar, ordenar, tamaño y subir. */}
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 1.25, flexWrap: 'wrap' }}>
-            {angosta && (
-              <IconButton onClick={() => setPanel(true)} aria-label="Álbumes y filtros"><FilterListIcon /></IconButton>
-            )}
-            <TextField size="small" placeholder="Buscar: título, pie, lugar, etiqueta, persona, archivo" value={q} onChange={(e) => setQ(e.target.value)}
-              sx={{ flex: '1 1 220px', bgcolor: 'background.paper' }}
-              InputProps={{
-                startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment>,
-                endAdornment: q ? <IconButton size="small" onClick={() => setQ('')} aria-label="Borrar la búsqueda"><CloseIcon fontSize="small" /></IconButton> : null,
-              }} />
-            <Tooltip describeChild title="Año, selección, color, calificación, etiqueta, persona, lugar, cámara, medio y uso">
-              <Button variant="outlined" onClick={() => setFiltrando(true)} sx={{ bgcolor: 'background.paper' }}
-                startIcon={<Badge color="primary" variant="dot" invisible={!CLAVES_FILTRO.some((k) => p.get(k))}><FilterAltOutlinedIcon /></Badge>}>
-                Filtros
-              </Button>
-            </Tooltip>
-            <TextField size="small" select value={orden} onChange={(e) => setOrden(e.target.value)} sx={{ minWidth: 150, bgcolor: 'background.paper' }} aria-label="Orden">
-              {ORDENES.map((o) => <MenuItem key={o.valor} value={o.valor}>{o.etiqueta}</MenuItem>)}
-            </TextField>
-            {!p.get('marca') && !p.get('prensa') && <TextField size="small" select value={agrupar} onChange={(e) => setAgrupar(e.target.value as Agrupar)} sx={{ minWidth: 140, bgcolor: 'background.paper' }} aria-label="Agrupar">
-              {AGRUPACIONES.map((a) => <MenuItem key={a.valor} value={a.valor}>{a.etiqueta}</MenuItem>)}
-            </TextField>}
-            {soportaCopiaLocal() && (
-              <>
-                <Tooltip title={carpeta ? `Copia en este equipo: «${carpeta.name}» (Año/Mes)` : 'Guardar una copia de las fotos en este equipo, ordenada por año y mes'}>
-                  <Button size="small" variant={carpeta ? 'text' : 'outlined'} startIcon={<LaptopOutlinedIcon />} onClick={(e) => setMenuLocal(e.currentTarget)} disabled={copiando !== null}>
-                    {copiando ? `Guardando ${copiando.hecho}/${copiando.total}…` : carpeta ? 'Mi copia' : 'Copia local'}
-                  </Button>
-                </Tooltip>
-                <Menu anchorEl={menuLocal} open={menuLocal !== null} onClose={() => setMenuLocal(null)}>
-                  {!carpeta && <MenuItem onClick={() => void elegirLocal()}>Elegir la carpeta de este equipo…</MenuItem>}
-                  {carpeta && [
-                    <MenuItem key="sel" disabled={!seleccion.size} onClick={() => void copiarLocal(fotos.filter((f) => seleccion.has(f.id)))}>Guardar las marcadas ({seleccion.size})</MenuItem>,
-                    <MenuItem key="vista" disabled={!fotos.length} onClick={() => void copiarLocal(fotos)}>Guardar esta vista ({fotos.length})</MenuItem>,
-                    <MenuItem key="faltan" disabled={!fotos.some((f) => !locales?.has(f.id))} onClick={() => void copiarLocal(fotos.filter((f) => !locales?.has(f.id)))}>Guardar lo que falta de esta vista</MenuItem>,
-                    <MenuItem key="dir" onClick={() => void elegirLocal()}>Cambiar la carpeta ({carpeta.name})</MenuItem>,
-                    <MenuItem key="olv" onClick={() => { setMenuLocal(null); void olvidarCarpetaLocal(); setCarpeta(null); setLocales(null) }}>Dejar de usar la copia local</MenuItem>,
-                  ]}
-                </Menu>
-              </>
-            )}
-            {!angosta && (
-              <Tooltip title="Tamaño de las miniaturas">
-                <Slider size="small" min={100} max={320} step={10} value={tamano} onChange={(_, v) => setTamano(v as number)} sx={{ width: 110, mx: 1 }} aria-label="Tamaño de las miniaturas" />
-              </Tooltip>
-            )}
-            {!soloLectura && (
-              <>
-                <input ref={entrada} type="file" accept={ACEPTA} multiple hidden onChange={(e) => void subir(e.target.files)} />
-                <ButtonGroup variant="contained" disabled={subida !== null} disableElevation>
-                  <Tooltip title="Fotos (JPG, PNG, WEBP, HEIC, TIFF) o videos (MP4, MOV, WEBM): se ordenan solas por su fecha">
-                    <Button startIcon={<UploadIcon />} onClick={() => elegirArchivos(null)}>Subir</Button>
-                  </Tooltip>
-                  <Button size="small" aria-label="Subir a una actividad" onClick={(e) => setMenuSubir(e.currentTarget)} sx={{ px: 0.25, minWidth: '28px !important' }}>
-                    <ArrowDropDownIcon fontSize="small" />
-                  </Button>
-                </ButtonGroup>
-                <Menu anchorEl={menuSubir} open={!!menuSubir} onClose={() => setMenuSubir(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}>
-                  <MenuItem dense onClick={() => elegirArchivos('semana')}>A una Semana de Representación…</MenuItem>
-                  <MenuItem dense onClick={() => elegirArchivos('otra')}>A otra actividad…</MenuItem>
-                </Menu>
-              </>
-            )}
-          </Box>
-
-          {subida && (
-            <Box sx={{ mb: 1.5 }}>
-              <LinearProgress variant={subida.fase === 'revisando' ? 'indeterminate' : 'determinate'}
-                value={subida.total ? (subida.enviado / subida.total) * 100 : (subida.listos / Math.max(1, subida.archivos)) * 100} />
-              <Typography variant="caption" color="text.secondary">
-                {subida.fase === 'revisando'
-                  ? `Buscando duplicados: ${subida.listos} de ${subida.archivos}…`
-                  : `Subiendo ${subida.listos} de ${subida.archivos} · ${Math.round((subida.total ? subida.enviado / subida.total : 1) * 100)} %`
-                    + (subida.yaEstaban ? ` · ${subida.yaEstaban} ya estaban` : '')
-                    + (subida.fallaron ? ` · ${subida.fallaron} con problema` : '')
-                    + ' · no cierre esta pestaña'}
-              </Typography>
+    <Marco modulo="fototeca" oscuro fondo={PALETA.fondo} sinBotonModulo={n > 0 /* la barra de la selección ocupa abajo */}>
+      <SiempreOscuro>
+        <Box
+          sx={{ flex: 1, display: 'flex', minHeight: 0, position: 'relative' }}
+          onDragEnter={(e) => { if (!soloLectura && e.dataTransfer.types.includes('Files')) { e.preventDefault(); setArrastrando(true) } }}
+          onDragOver={(e) => { if (arrastrando) e.preventDefault() }}
+          onDragLeave={(e) => { if (e.currentTarget === e.target) setArrastrando(false) }}
+          onDrop={(e) => {
+            e.preventDefault()
+            setArrastrando(false)
+            claseSubida.current = null
+            if (!soloLectura) void subir(e.dataTransfer.files)
+          }}
+        >
+          {!angosta && (
+            <Box component="aside" sx={{ width: 260, flexShrink: 0, borderRight: '1px solid', borderColor: 'divider', bgcolor: 'background.paper', overflowY: 'auto', position: 'sticky', top: 'var(--marco-alto, 0px)', alignSelf: 'flex-start', maxHeight: 'calc(100dvh - var(--marco-alto, 0px))' }}>
+              {panelContenido}
             </Box>
           )}
+          <Drawer open={angosta && panel} onClose={() => setPanel(false)} PaperProps={{ sx: { width: '82vw', maxWidth: 320 } }}>
+            {panelContenido}
+          </Drawer>
 
-          {/* Encabezado de la vista. */}
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1, minHeight: 32 }}>
-            <Typography sx={{ fontWeight: 650, fontSize: 16, '&::first-letter': { textTransform: 'uppercase' } }}>{tituloVista}</Typography>
-            {!enParecidas && <Typography variant="body2" color="text.secondary">{total} foto{total === 1 ? '' : 's'}</Typography>}
-            <Box sx={{ flex: 1 }} />
-            {!enParecidas && <ToggleButtonGroup size="small" exclusive value={enMapa ? 'mapa' : 'cuadricula'} onChange={(_, v) => v && ir({ vista: v === 'mapa' ? 'mapa' : null })} aria-label="Ver como">
-              <ToggleButton value="cuadricula" aria-label="Cuadrícula" sx={{ px: 1 }}><Tooltip title="Cuadrícula"><GridViewOutlinedIcon fontSize="small" /></Tooltip></ToggleButton>
-              <ToggleButton value="mapa" aria-label="Mapa" sx={{ px: 1 }}><Tooltip title="Mapa: dónde se tomó cada foto y los lugares con nombre"><MapOutlinedIcon fontSize="small" /></Tooltip></ToggleButton>
-            </ToggleButtonGroup>}
-            {albumActual && !soloLectura && (
-              <>
-                <Tooltip title="Cambiar nombre, fecha o descripción"><IconButton size="small" onClick={() => setAlbum(albumActual)}><EditOutlinedIcon fontSize="small" /></IconButton></Tooltip>
-                <Tooltip title="Quitar el álbum (las fotos se quedan)"><IconButton size="small" onClick={() => void quitarAlbum()}><DeleteOutlineIcon fontSize="small" /></IconButton></Tooltip>
-              </>
+          <Box sx={{ flex: 1, minWidth: 0, px: { xs: 1, sm: 2 }, pb: 10 }}>
+            {/* Barra: buscar, ordenar, tamaño y subir. */}
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 1.25, flexWrap: 'wrap' }}>
+              {angosta && (
+                <IconButton onClick={() => setPanel(true)} aria-label="Álbumes y filtros"><FilterListIcon /></IconButton>
+              )}
+              <TextField size="small" placeholder="Buscar: título, pie, lugar, etiqueta, persona, archivo" value={q} onChange={(e) => setQ(e.target.value)}
+                sx={{ flex: '1 1 220px', bgcolor: 'background.paper' }}
+                InputProps={{
+                  startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment>,
+                  endAdornment: q ? <IconButton size="small" onClick={() => setQ('')} aria-label="Borrar la búsqueda"><CloseIcon fontSize="small" /></IconButton> : null,
+                }} />
+              <Tooltip describeChild title="Año, selección, color, calificación, etiqueta, persona, lugar, cámara, medio y uso">
+                <Button variant="outlined" onClick={() => setFiltrando(true)} sx={{ bgcolor: 'background.paper' }}
+                  startIcon={<Badge color="primary" variant="dot" invisible={!CLAVES_FILTRO.some((k) => p.get(k))}><FilterAltOutlinedIcon /></Badge>}>
+                  Filtros
+                </Button>
+              </Tooltip>
+              {/* En el celular eran tres filas de controles antes de la primera foto (Hick): orden, agrupación y copia local
+                  pasan a un solo botón «Vista» con su menú; en pantalla ancha siguen a la vista (2026-11-14). */}
+              {angosta && (
+                <>
+                  <Button variant="outlined" startIcon={<TuneOutlinedIcon />} onClick={(e) => setMenuVista(e.currentTarget)} sx={{ bgcolor: 'background.paper' }}
+                    aria-haspopup="menu" aria-expanded={menuVista !== null}>Vista</Button>
+                  <Menu anchorEl={menuVista} open={menuVista !== null} onClose={() => setMenuVista(null)}>
+                    <ListSubheader sx={{ lineHeight: '32px', bgcolor: 'transparent' }}>Ordenar</ListSubheader>
+                    {ORDENES.map((o) => (
+                      <MenuItem key={o.valor} selected={orden === o.valor} onClick={() => { setOrden(o.valor); setMenuVista(null) }}>
+                        <ListItemIcon>{orden === o.valor && <CheckIcon fontSize="small" />}</ListItemIcon>
+                        <ListItemText>{o.etiqueta}</ListItemText>
+                      </MenuItem>
+                    ))}
+                    {!p.get('marca') && !p.get('prensa') && <ListSubheader sx={{ lineHeight: '32px', bgcolor: 'transparent' }}>Agrupar</ListSubheader>}
+                    {!p.get('marca') && !p.get('prensa') && AGRUPACIONES.map((a) => (
+                      <MenuItem key={a.valor} selected={agrupar === a.valor} onClick={() => { setAgrupar(a.valor); setMenuVista(null) }}>
+                        <ListItemIcon>{agrupar === a.valor && <CheckIcon fontSize="small" />}</ListItemIcon>
+                        <ListItemText>{a.etiqueta}</ListItemText>
+                      </MenuItem>
+                    ))}
+                    {soportaCopiaLocal() && <Divider />}
+                    {soportaCopiaLocal() && (
+                      <MenuItem disabled={copiando !== null} onClick={() => { const ancla = menuVista; setMenuVista(null); setMenuLocal(ancla) }}>
+                        <ListItemIcon><LaptopOutlinedIcon fontSize="small" /></ListItemIcon>
+                        <ListItemText>{copiando ? `Guardando ${copiando.hecho}/${copiando.total}…` : carpeta ? 'Mi copia en este equipo' : 'Copia local'}</ListItemText>
+                      </MenuItem>
+                    )}
+                  </Menu>
+                </>
+              )}
+              {!angosta && <TextField size="small" select value={orden} onChange={(e) => setOrden(e.target.value)} sx={{ minWidth: 150, bgcolor: 'background.paper' }} aria-label="Orden">
+                {ORDENES.map((o) => <MenuItem key={o.valor} value={o.valor}>{o.etiqueta}</MenuItem>)}
+              </TextField>}
+              {!angosta && !p.get('marca') && !p.get('prensa') && <TextField size="small" select value={agrupar} onChange={(e) => setAgrupar(e.target.value as Agrupar)} sx={{ minWidth: 140, bgcolor: 'background.paper' }} aria-label="Agrupar">
+                {AGRUPACIONES.map((a) => <MenuItem key={a.valor} value={a.valor}>{a.etiqueta}</MenuItem>)}
+              </TextField>}
+              {soportaCopiaLocal() && (
+                <>
+                  {!angosta && <Tooltip title={carpeta ? `Copia en este equipo: «${carpeta.name}» (Año/Mes)` : 'Guardar una copia de las fotos en este equipo, ordenada por año y mes'}>
+                    <Button size="small" variant={carpeta ? 'text' : 'outlined'} startIcon={<LaptopOutlinedIcon />} onClick={(e) => setMenuLocal(e.currentTarget)} disabled={copiando !== null}>
+                      {copiando ? `Guardando ${copiando.hecho}/${copiando.total}…` : carpeta ? 'Mi copia' : 'Copia local'}
+                    </Button>
+                  </Tooltip>}
+                  <Menu anchorEl={menuLocal} open={menuLocal !== null} onClose={() => setMenuLocal(null)}>
+                    {!carpeta && <MenuItem onClick={() => void elegirLocal()}>Elegir la carpeta de este equipo…</MenuItem>}
+                    {carpeta && [
+                      <MenuItem key="sel" disabled={!seleccion.size} onClick={() => void copiarLocal(fotos.filter((f) => seleccion.has(f.id)))}>Guardar las marcadas ({seleccion.size})</MenuItem>,
+                      <MenuItem key="vista" disabled={!fotos.length} onClick={() => void copiarLocal(fotos)}>Guardar esta vista ({fotos.length})</MenuItem>,
+                      <MenuItem key="faltan" disabled={!fotos.some((f) => !locales?.has(f.id))} onClick={() => void copiarLocal(fotos.filter((f) => !locales?.has(f.id)))}>Guardar lo que falta de esta vista</MenuItem>,
+                      <MenuItem key="dir" onClick={() => void elegirLocal()}>Cambiar la carpeta ({carpeta.name})</MenuItem>,
+                      <MenuItem key="olv" onClick={() => { setMenuLocal(null); void olvidarCarpetaLocal(); setCarpeta(null); setLocales(null) }}>Dejar de usar la copia local</MenuItem>,
+                    ]}
+                  </Menu>
+                </>
+              )}
+              {!angosta && (
+                <Tooltip title="Tamaño de las miniaturas">
+                  <Slider size="small" min={100} max={320} step={10} value={tamano} onChange={(_, v) => setTamano(v as number)} sx={{ width: 110, mx: 1 }} aria-label="Tamaño de las miniaturas" />
+                </Tooltip>
+              )}
+              {!soloLectura && (
+                <>
+                  <input ref={entrada} type="file" accept={ACEPTA} multiple hidden onChange={(e) => void subir(e.target.files)} />
+                  <ButtonGroup variant="contained" disabled={subida !== null} disableElevation>
+                    <Tooltip title="Fotos (JPG, PNG, WEBP, HEIC, TIFF) o videos (MP4, MOV, WEBM): se ordenan solas por su fecha">
+                      <Button startIcon={<UploadIcon />} onClick={() => elegirArchivos(null)}>Subir</Button>
+                    </Tooltip>
+                    <Button size="small" aria-label="Subir a una actividad" onClick={(e) => setMenuSubir(e.currentTarget)} sx={{ px: 0.25, minWidth: '28px !important' }}>
+                      <ArrowDropDownIcon fontSize="small" />
+                    </Button>
+                  </ButtonGroup>
+                  <Menu anchorEl={menuSubir} open={!!menuSubir} onClose={() => setMenuSubir(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}>
+                    <MenuItem dense onClick={() => elegirArchivos('semana')}>A una Semana de Representación…</MenuItem>
+                    <MenuItem dense onClick={() => elegirArchivos('otra')}>A otra actividad…</MenuItem>
+                  </Menu>
+                </>
+              )}
+            </Box>
+
+            {subida && (
+              <Box sx={{ mb: 1.5 }}>
+                <LinearProgress variant={subida.fase === 'revisando' ? 'indeterminate' : 'determinate'}
+                  value={subida.total ? (subida.enviado / subida.total) * 100 : (subida.listos / Math.max(1, subida.archivos)) * 100} />
+                <Typography variant="caption" color="text.secondary">
+                  {subida.fase === 'revisando'
+                    ? `Buscando duplicados: ${subida.listos} de ${subida.archivos}…`
+                    : `Subiendo ${subida.listos} de ${subida.archivos} · ${Math.round((subida.total ? subida.enviado / subida.total : 1) * 100)} %`
+                      + (subida.yaEstaban ? ` · ${subida.yaEstaban} ya estaban` : '')
+                      + (subida.fallaron ? ` · ${subida.fallaron} con problema` : '')
+                      + (guardada ? ' · si se corta, sigue sola al volver' : ' · no cierre esta pestaña')}
+                </Typography>
+              </Box>
             )}
-            {enPapelera && (
-              <Typography variant="caption" color="text.secondary">Lo que está aquí no se borra: se restaura cuando haga falta.</Typography>
+
+            {/* Encabezado de la vista. */}
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1, minHeight: 32 }}>
+              <Typography sx={{ fontWeight: 600, fontSize: 16, '&::first-letter': { textTransform: 'uppercase' } }}>{tituloVista}</Typography>
+              {!enParecidas && <Typography variant="body2" color="text.secondary">{total} foto{total === 1 ? '' : 's'}</Typography>}
+              <Box sx={{ flex: 1 }} />
+              {!enParecidas && <ToggleButtonGroup size="small" exclusive value={enMapa ? 'mapa' : 'cuadricula'} onChange={(_, v) => v && ir({ vista: v === 'mapa' ? 'mapa' : null })} aria-label="Ver como">
+                <ToggleButton value="cuadricula" aria-label="Cuadrícula" sx={{ px: 1 }}><Tooltip title="Cuadrícula"><GridViewOutlinedIcon fontSize="small" /></Tooltip></ToggleButton>
+                <ToggleButton value="mapa" aria-label="Mapa" sx={{ px: 1 }}><Tooltip title="Mapa: dónde se tomó cada foto y los lugares con nombre"><MapOutlinedIcon fontSize="small" /></Tooltip></ToggleButton>
+              </ToggleButtonGroup>}
+              {albumActual && !soloLectura && (
+                <>
+                  <Tooltip title="Cambiar nombre, fecha o descripción"><IconButton size="small" onClick={() => setAlbum(albumActual)}><EditOutlinedIcon fontSize="small" /></IconButton></Tooltip>
+                  <Tooltip title="Quitar el álbum (las fotos se quedan)"><IconButton size="small" onClick={() => void quitarAlbum()}><DeleteOutlineIcon fontSize="small" /></IconButton></Tooltip>
+                </>
+              )}
+              {enPapelera && (
+                <Typography variant="caption" color="text.secondary">Lo que está aquí no se borra: se restaura cuando haga falta.</Typography>
+              )}
+            </Box>
+            {!enParecidas && <FiltrosActivos p={p} ir={ir} />}
+            {albumActual?.descripcion && <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{albumActual.descripcion}</Typography>}
+            {error && <Alert severity="error" sx={{ mb: 1 }}>{error}</Alert>}
+
+            {enParecidas ? (
+              <Parecidas soloLectura={soloLectura} avisar={avisar} vuelta={vuelta}
+                alAbrir={(fs, i) => { setFotosAparte(fs); setAbierta(i) }} />
+            ) : enMapa ? (
+              <Suspense fallback={<Box sx={{ display: 'grid', placeItems: 'center', py: 6 }}><CircularProgress size={24} /></Box>}>
+                <Mapa consulta={consulta} lugares={lugares} soloLectura={soloLectura} avisar={avisar}
+                  alAbrir={(fs) => { if (fs.length) { setFotosAparte(fs); setAbierta(0) } }}
+                  alCambiarLugares={recargar} alVerLugar={(nombre) => ir({ vista: null, lugar: nombre })} />
+              </Suspense>
+            ) : !cargando && fotos.length === 0 && !error ? (
+              <EstadoVacio
+                icono={<PhotoLibraryOutlinedIcon />}
+                titulo={facetas?.total === 0 && !enPapelera ? 'La Mediateca está vacía' : 'No hay fotos en esta vista'}
+                texto={facetas?.total === 0 && !enPapelera
+                  ? 'Suba las fotos originales (o arrástrelas aquí). Se guardan una sola vez y se editan sin tocar el original.'
+                  : 'Cambie la búsqueda o elija otra vista en el panel.'}
+                accion={!soloLectura && !enPapelera ? <Button variant="outlined" startIcon={<UploadIcon />} onClick={() => elegirArchivos(null)}>Subir fotos</Button> : undefined}
+              />
+            ) : (
+              <Cuadricula fotos={fotos} alto={tamano} seleccion={seleccion} alMarcar={marcar} alAbrir={setAbierta}
+                hayMas={siguiente !== null} cargando={cargando} alPedirMas={() => siguiente !== null && !cargando && void cargar(siguiente)}
+                agrupar={p.get('marca') || p.get('prensa') ? 'ninguno' : agrupar} albumes={new Map((facetas?.albumes ?? []).map((a) => [a.id, a.nombre]))} locales={locales} />
+            )}
+            {porSubir && (
+              <DialogoSubir archivos={porSubir} clase={claseSubida.current ?? 'semana'} albumActual={albumActual ? { id: albumActual.id, nombre: albumActual.nombre } : null} alCerrar={() => setPorSubir(null)} alSubir={(e) => void subirDeVerdad(porSubir, e)} />
             )}
           </Box>
-          {!enParecidas && <FiltrosActivos p={p} ir={ir} />}
-          {albumActual?.descripcion && <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{albumActual.descripcion}</Typography>}
-          {error && <Alert severity="error" sx={{ mb: 1 }}>{error}</Alert>}
 
-          {enParecidas ? (
-            <Parecidas soloLectura={soloLectura} avisar={avisar} vuelta={vuelta}
-              alAbrir={(fs, i) => { setFotosAparte(fs); setAbierta(i) }} />
-          ) : enMapa ? (
-            <Suspense fallback={<Box sx={{ display: 'grid', placeItems: 'center', py: 6 }}><CircularProgress size={24} /></Box>}>
-              <Mapa consulta={consulta} lugares={lugares} soloLectura={soloLectura} avisar={avisar}
-                alAbrir={(fs) => { if (fs.length) { setFotosAparte(fs); setAbierta(0) } }}
-                alCambiarLugares={recargar} alVerLugar={(nombre) => ir({ vista: null, lugar: nombre })} />
-            </Suspense>
-          ) : !cargando && fotos.length === 0 && !error ? (
-            <EstadoVacio
-              icono={<PhotoLibraryOutlinedIcon />}
-              titulo={facetas?.total === 0 && !enPapelera ? 'La Mediateca está vacía' : 'No hay fotos en esta vista'}
-              texto={facetas?.total === 0 && !enPapelera
-                ? 'Suba las fotos originales (o arrástrelas aquí). Se guardan una sola vez y se editan sin tocar el original.'
-                : 'Cambie la búsqueda o elija otra vista en el panel.'}
-              accion={!soloLectura && !enPapelera ? <Button variant="outlined" startIcon={<UploadIcon />} onClick={() => elegirArchivos(null)}>Subir fotos</Button> : undefined}
-            />
-          ) : (
-            <Cuadricula fotos={fotos} alto={tamano} seleccion={seleccion} alMarcar={marcar} alAbrir={setAbierta}
-              hayMas={siguiente !== null} cargando={cargando} alPedirMas={() => siguiente !== null && !cargando && void cargar(siguiente)}
-              agrupar={p.get('marca') || p.get('prensa') ? 'ninguno' : agrupar} albumes={new Map((facetas?.albumes ?? []).map((a) => [a.id, a.nombre]))} locales={locales} />
-          )}
-          {porSubir && (
-            <DialogoSubir archivos={porSubir} clase={claseSubida.current ?? 'semana'} albumActual={albumActual ? { id: albumActual.id, nombre: albumActual.nombre } : null} alCerrar={() => setPorSubir(null)} alSubir={(e) => void subirDeVerdad(porSubir, e)} />
+          {arrastrando && (
+            <Box sx={{ position: 'absolute', inset: 8, zIndex: 5, border: `2px dashed ${PALETA.guinda}`, borderRadius: 2, bgcolor: `${PALETA.superficie}EB`, display: 'grid', placeItems: 'center', pointerEvents: 'none' }}>
+              <Box sx={{ textAlign: 'center', color: 'primary.main' }}>
+                <UploadIcon sx={{ fontSize: 48 }} />
+                <Typography sx={{ fontWeight: 600 }}>Suelte las fotos o los videos para subirlos{albumActual ? ` a «${albumActual.nombre}»` : ''}</Typography>
+              </Box>
+            </Box>
           )}
         </Box>
 
-        {arrastrando && (
-          <Box sx={{ position: 'absolute', inset: 8, zIndex: 5, border: `2px dashed ${PALETA.guinda}`, borderRadius: 2, bgcolor: `${PALETA.superficie}EB`, display: 'grid', placeItems: 'center', pointerEvents: 'none' }}>
-            <Box sx={{ textAlign: 'center', color: 'primary.main' }}>
-              <UploadIcon sx={{ fontSize: 48 }} />
-              <Typography sx={{ fontWeight: 600 }}>Suelte las fotos o los videos para subirlos{albumActual ? ` a «${albumActual.nombre}»` : ''}</Typography>
-            </Box>
-          </Box>
+        {/* Barra de acciones en lote. */}
+        {n > 0 && (
+          <Paper elevation={6} sx={{
+            position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: { xs: 'calc(70px + env(safe-area-inset-bottom, 0px))', sm: 'calc(var(--qillqa-barra-inferior, 0px) + 16px)' }, zIndex: (t) => t.zIndex.appBar,
+            display: 'flex', alignItems: 'center', gap: 0.25, px: 1, py: 0.5, borderRadius: 3, maxWidth: 'calc(100vw - 16px)', overflowX: 'auto',
+          }}>
+            <Tooltip title="Soltar la selección (Esc)"><IconButton size="small" onClick={() => setSeleccion(new Set())}><CloseIcon fontSize="small" /></IconButton></Tooltip>
+            <Typography sx={{ fontWeight: 600, fontSize: 14, px: 0.5, whiteSpace: 'nowrap' }}>{n} marcada{n === 1 ? '' : 's'}</Typography>
+            {!soloLectura && !enPapelera && (
+              <>
+                <Tooltip title="Etiquetas, personas y lugar"><IconButton onClick={() => setEtiquetar(true)}><LocalOfferOutlinedIcon /></IconButton></Tooltip>
+                <Tooltip title="Mover a un álbum"><IconButton onClick={(e) => setMenu({ cual: 'album', ancla: e.currentTarget })}><DriveFileMoveOutlinedIcon /></IconButton></Tooltip>
+                <Tooltip title="Selección y color (Alt+3 aceptar · Alt+2 pendiente · Alt+1 rechazar · Alt+0 quitar)"><IconButton onClick={(e) => setDepurar(e.currentTarget)}><PlaylistAddCheckIcon /></IconButton></Tooltip>
+                <Tooltip title="Estado: por revisar, pública, reservada"><IconButton onClick={(e) => setMenu({ cual: 'estado', ancla: e.currentTarget })}><FlagOutlinedIcon /></IconButton></Tooltip>
+                <Tooltip title={todasFavoritas ? 'Quitar de favoritas' : 'Marcar como favoritas'}>
+                  <IconButton onClick={() => void lote({ favorita: !todasFavoritas }, todasFavoritas ? '{n} foto(s) fuera de favoritas.' : '{n} foto(s) en favoritas.')}>
+                    {todasFavoritas ? <StarIcon /> : <StarBorderIcon />}
+                  </IconButton>
+                </Tooltip>
+              </>
+            )}
+            <Tooltip title="Descargar con sus ajustes (varias: .zip)"><IconButton onClick={(e) => setMenu({ cual: 'descargar', ancla: e.currentTarget })}><FileDownloadOutlinedIcon /></IconButton></Tooltip>
+            {!soloLectura && (enPapelera ? (
+              <Tooltip title="Restaurar"><IconButton onClick={() => void lote({ papelera: false }, '{n} foto(s) restaurada(s).')}><RestoreFromTrashOutlinedIcon /></IconButton></Tooltip>
+            ) : (
+              <Tooltip title="Mandar a la papelera"><IconButton onClick={() => void lote({ papelera: true }, '{n} foto(s) en la papelera (se pueden restaurar).')}><DeleteOutlineIcon /></IconButton></Tooltip>
+            ))}
+          </Paper>
         )}
-      </Box>
-
-      {/* Barra de acciones en lote. */}
-      {n > 0 && (
-        <Paper elevation={6} sx={{
-          position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: { xs: 70, sm: 16 }, zIndex: (t) => t.zIndex.appBar,
-          display: 'flex', alignItems: 'center', gap: 0.25, px: 1, py: 0.5, borderRadius: 3, maxWidth: 'calc(100vw - 16px)', overflowX: 'auto',
-        }}>
-          <Tooltip title="Soltar la selección (Esc)"><IconButton size="small" onClick={() => setSeleccion(new Set())}><CloseIcon fontSize="small" /></IconButton></Tooltip>
-          <Typography sx={{ fontWeight: 600, fontSize: 14, px: 0.5, whiteSpace: 'nowrap' }}>{n} marcada{n === 1 ? '' : 's'}</Typography>
-          {!soloLectura && !enPapelera && (
-            <>
-              <Tooltip title="Etiquetas, personas y lugar"><IconButton onClick={() => setEtiquetar(true)}><LocalOfferOutlinedIcon /></IconButton></Tooltip>
-              <Tooltip title="Mover a un álbum"><IconButton onClick={(e) => setMenu({ cual: 'album', ancla: e.currentTarget })}><DriveFileMoveOutlinedIcon /></IconButton></Tooltip>
-              <Tooltip title="Selección y color (Alt+3 aceptar · Alt+2 pendiente · Alt+1 rechazar · Alt+0 quitar)"><IconButton onClick={(e) => setDepurar(e.currentTarget)}><PlaylistAddCheckIcon /></IconButton></Tooltip>
-              <Tooltip title="Estado: por revisar, pública, reservada"><IconButton onClick={(e) => setMenu({ cual: 'estado', ancla: e.currentTarget })}><FlagOutlinedIcon /></IconButton></Tooltip>
-              <Tooltip title={todasFavoritas ? 'Quitar de favoritas' : 'Marcar como favoritas'}>
-                <IconButton onClick={() => void lote({ favorita: !todasFavoritas }, todasFavoritas ? '{n} foto(s) fuera de favoritas.' : '{n} foto(s) en favoritas.')}>
-                  {todasFavoritas ? <StarIcon /> : <StarBorderIcon />}
-                </IconButton>
-              </Tooltip>
-            </>
-          )}
-          <Tooltip title="Descargar con sus ajustes (varias: .zip)"><IconButton onClick={(e) => setMenu({ cual: 'descargar', ancla: e.currentTarget })}><FileDownloadOutlinedIcon /></IconButton></Tooltip>
-          {!soloLectura && (enPapelera ? (
-            <Tooltip title="Restaurar"><IconButton onClick={() => void lote({ papelera: false }, '{n} foto(s) restaurada(s).')}><RestoreFromTrashOutlinedIcon /></IconButton></Tooltip>
-          ) : (
-            <Tooltip title="Mandar a la papelera"><IconButton onClick={() => void lote({ papelera: true }, '{n} foto(s) en la papelera (se pueden restaurar).')}><DeleteOutlineIcon /></IconButton></Tooltip>
+        <Popover open={depurar !== null} anchorEl={depurar} onClose={() => setDepurar(null)}
+          anchorOrigin={{ vertical: 'top', horizontal: 'center' }} transformOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+          slotProps={{ paper: { sx: { p: 1.5, width: 380, maxWidth: 'calc(100vw - 16px)' } } }}>
+          <Typography variant="subtitle2" sx={{ mb: 1 }}>{n} marcada{n === 1 ? '' : 's'}</Typography>
+          <Depuracion seleccion={comun('seleccion') as Foto['seleccion']} color={comun('color')}
+            alCambiar={(c) => {
+              setDepurar(null)
+              const etq = c.seleccion !== undefined
+                ? (c.seleccion ? `{n} foto(s): ${SELECCIONES.find((x) => x.valor === c.seleccion)?.etiqueta.toLowerCase()}.` : '{n} foto(s) sin marca.')
+                : (c.color ? `{n} foto(s) en ${c.color}.` : '{n} foto(s) sin color.')
+              void lote(c, etq)
+            }} />
+        </Popover>
+        <Menu anchorEl={menu?.ancla} open={menu !== null} onClose={() => setMenu(null)}>
+          {menu?.cual === 'album' && [
+            ...(facetas?.albumes ?? []).map((a) => (
+              <MenuItem key={a.id} onClick={() => { setMenu(null); void lote({ album_id: a.id }, `{n} foto(s) en «${a.nombre}».`) }}>{a.nombre}</MenuItem>
+            )),
+            <MenuItem key="nuevo" onClick={() => { setMenu(null); setAlbum({}) }}><AddIcon fontSize="small" sx={{ mr: 1 }} />Nuevo álbum…</MenuItem>,
+            <MenuItem key="sin" onClick={() => { setMenu(null); void lote({ album_id: null }, '{n} foto(s) fuera de su álbum.') }}>Sacar del álbum</MenuItem>,
+          ]}
+          {menu?.cual === 'estado' && ESTADOS.map((e) => (
+            <MenuItem key={e.valor} onClick={() => { setMenu(null); void lote({ estado: e.valor }, `{n} foto(s): ${e.etiqueta.toLowerCase()}.`) }}>
+              <Box component="span" sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: PALETA[e.tono], display: 'inline-block', mr: 1 }} />
+              {e.etiqueta}
+            </MenuItem>
           ))}
-        </Paper>
-      )}
-      <Popover open={depurar !== null} anchorEl={depurar} onClose={() => setDepurar(null)}
-        anchorOrigin={{ vertical: 'top', horizontal: 'center' }} transformOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-        slotProps={{ paper: { sx: { p: 1.5, width: 380, maxWidth: 'calc(100vw - 16px)' } } }}>
-        <Typography variant="subtitle2" sx={{ mb: 1 }}>{n} marcada{n === 1 ? '' : 's'}</Typography>
-        <Depuracion seleccion={comun('seleccion') as Foto['seleccion']} color={comun('color')}
-          alCambiar={(c) => {
-            setDepurar(null)
-            const etq = c.seleccion !== undefined
-              ? (c.seleccion ? `{n} foto(s): ${SELECCIONES.find((x) => x.valor === c.seleccion)?.etiqueta.toLowerCase()}.` : '{n} foto(s) sin marca.')
-              : (c.color ? `{n} foto(s) en ${c.color}.` : '{n} foto(s) sin color.')
-            void lote(c, etq)
-          }} />
-      </Popover>
-      <Menu anchorEl={menu?.ancla} open={menu !== null} onClose={() => setMenu(null)}>
-        {menu?.cual === 'album' && [
-          ...(facetas?.albumes ?? []).map((a) => (
-            <MenuItem key={a.id} onClick={() => { setMenu(null); void lote({ album_id: a.id }, `{n} foto(s) en «${a.nombre}».`) }}>{a.nombre}</MenuItem>
-          )),
-          <MenuItem key="nuevo" onClick={() => { setMenu(null); setAlbum({}) }}><AddIcon fontSize="small" sx={{ mr: 1 }} />Nuevo álbum…</MenuItem>,
-          <MenuItem key="sin" onClick={() => { setMenu(null); void lote({ album_id: null }, '{n} foto(s) fuera de su álbum.') }}>Sacar del álbum</MenuItem>,
-        ]}
-        {menu?.cual === 'estado' && ESTADOS.map((e) => (
-          <MenuItem key={e.valor} onClick={() => { setMenu(null); void lote({ estado: e.valor }, `{n} foto(s): ${e.etiqueta.toLowerCase()}.`) }}>
-            <Box component="span" sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: e.color, display: 'inline-block', mr: 1 }} />
-            {e.etiqueta}
-          </MenuItem>
-        ))}
-        {menu?.cual === 'descargar' && PRESETS.map((x) => <MenuItem key={x.clave} onClick={() => void descargar(x.clave)}>{x.etiqueta}</MenuItem>)}
-      </Menu>
+          {menu?.cual === 'descargar' && PRESETS.map((x) => <MenuItem key={x.clave} onClick={() => void descargar(x.clave)}>{x.etiqueta}</MenuItem>)}
+        </Menu>
 
-      <Visor fotos={fotosAparte ?? fotos} indice={abierta} alCambiarIndice={(i) => { setAbierta(i); if (i === null) setFotosAparte(null) }} albumes={facetas?.albumes ?? []} lugares={lugares}
-        etiquetas={etiquetasConocidas} personas={personasConocidas} soloLectura={soloLectura}
-        alActualizar={(f) => { reemplazar(f); recargarFacetas(); if (enParecidas) setVuelta((v) => v + 1) }} alEditar={setEditando} alPapelera={(f, m) => void papelera(f, m)} avisar={avisar} />
-      <Editor foto={editando} alCerrar={() => setEditando(null)} alGuardar={reemplazar} avisar={avisar} />
-      <Filtros abierto={filtrando} alCerrar={() => setFiltrando(false)} consulta={consulta} p={p} ir={ir} total={total} />
-      <DialogoAlbum album={album} alCerrar={() => setAlbum(null)} alGuardar={guardarAlbum} />
-      <DialogoEtiquetar abierto={etiquetar} n={n} etiquetas={etiquetasConocidas} personas={personasConocidas} alCerrar={() => setEtiquetar(false)}
-        alAplicar={async (c) => { setEtiquetar(false); await lote(c, '{n} foto(s) etiquetada(s).') }} />
-      <Snackbar open={aviso !== null} autoHideDuration={6000} onClose={() => setAviso(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
-        {aviso ? <Alert severity={aviso.tipo} onClose={() => setAviso(null)} sx={{ maxWidth: 640 }}>{aviso.texto}</Alert> : undefined}
-      </Snackbar>
+        <Visor fotos={fotosAparte ?? fotos} indice={abierta} alCambiarIndice={(i) => { setAbierta(i); if (i === null) setFotosAparte(null) }} albumes={facetas?.albumes ?? []} lugares={lugares}
+          etiquetas={etiquetasConocidas} personas={personasConocidas} soloLectura={soloLectura}
+          alActualizar={(f) => { reemplazar(f); recargarFacetas(); if (enParecidas) setVuelta((v) => v + 1) }} alEditar={setEditando} alPapelera={(f, m) => void papelera(f, m)} avisar={avisar} />
+        <Editor foto={editando} alCerrar={() => setEditando(null)} alGuardar={reemplazar} avisar={avisar} />
+        <Filtros abierto={filtrando} alCerrar={() => setFiltrando(false)} consulta={consulta} p={p} ir={ir} total={total} />
+        <DialogoAlbum album={album} alCerrar={() => setAlbum(null)} alGuardar={guardarAlbum} />
+        <DialogoEtiquetar abierto={etiquetar} n={n} etiquetas={etiquetasConocidas} personas={personasConocidas} alCerrar={() => setEtiquetar(false)}
+          alAplicar={async (c) => { setEtiquetar(false); await lote(c, '{n} foto(s) etiquetada(s).') }} />
+        <Snackbar open={aviso !== null} autoHideDuration={6000} onClose={() => setAviso(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
+          {aviso ? <Alert severity={aviso.tipo} onClose={() => setAviso(null)} sx={{ maxWidth: 640 }}>{aviso.texto}</Alert> : undefined}
+        </Snackbar>
+      </SiempreOscuro>
     </Marco>
   )
 }

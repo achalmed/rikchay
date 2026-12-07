@@ -13,7 +13,7 @@ import LinearProgress from '@mui/material/LinearProgress'
 import MenuItem from '@mui/material/MenuItem'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
-import { api, EstadoVacio, PALETA } from '@qillqa/tiqsi'
+import { api, EstadoVacio, usarPaleta } from '@qillqa/tiqsi'
 import FilterNoneOutlinedIcon from '@mui/icons-material/FilterNoneOutlined'
 import { IconoSeleccion } from './Depuracion'
 import { SELECCIONES, type Foto, diaDe, nombreDia, pesoLegible, traerImagen, urlMiniatura } from './modelo'
@@ -52,6 +52,7 @@ interface Props {
 }
 
 export default function Parecidas({ soloLectura, avisar, alAbrir, vuelta }: Props) {
+  const PALETA = usarPaleta()  // la oscura dentro de la Mediateca (SiempreOscuro); la de la página en el selector
   const [umbral, setUmbral] = useState('parecidas')
   const [datos, setDatos] = useState<Grupo[] | null>(null)
   const [avance, setAvance] = useState<{ hechas: number; faltan: number } | null>(null)

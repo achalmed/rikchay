@@ -12,7 +12,7 @@ import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline'
 import PendingOutlinedIcon from '@mui/icons-material/PendingOutlined'
 import HighlightOffIcon from '@mui/icons-material/HighlightOff'
 import type { SvgIconProps } from '@mui/material/SvgIcon'
-import { PALETA } from '@qillqa/tiqsi'
+import { usarPaleta } from '@qillqa/tiqsi'
 import { COLORES, SELECCIONES, type Seleccion } from './modelo'
 
 export function IconoSeleccion({ valor, ...props }: { valor: Seleccion | undefined } & SvgIconProps) {
@@ -30,6 +30,7 @@ interface Props {
 }
 
 export default function Depuracion({ seleccion = '', color = '', deshabilitado, alCambiar }: Props) {
+  const PALETA = usarPaleta()  // la oscura dentro de la Mediateca (SiempreOscuro); la de la página en el selector
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
       <Box sx={{ display: 'flex', gap: 0.75 }}>
@@ -40,10 +41,12 @@ export default function Depuracion({ seleccion = '', color = '', deshabilitado, 
               <ButtonBase disabled={deshabilitado} aria-pressed={activa} aria-label={s.etiqueta}
                 onClick={() => alCambiar({ seleccion: activa ? '' : s.valor })}
                 sx={{
-                  flex: 1, gap: 0.5, py: 0.6, px: 1, borderRadius: 1.5, fontSize: 13, minWidth: 0,
-                  border: '1px solid', borderColor: activa ? s.color : 'divider',
-                  color: activa ? s.color : 'text.secondary', bgcolor: activa ? `${s.color}1A` : 'transparent',
-                  fontWeight: activa ? 650 : 400,
+                  // Cada botón toma el ancho de su palabra (no tres tercios iguales): «Rechazada» quedaba 3 px corta en los
+                  // 102 px del panel del visor, y en negrita al elegirla, más (2026-11-14).
+                  flex: '1 1 auto', gap: 0.5, py: 0.6, px: 0.75, borderRadius: 1.5, fontSize: 13, minWidth: 0,
+                  border: '1px solid', borderColor: activa ? PALETA[s.tono] : 'divider',
+                  color: activa ? PALETA[s.tono] : 'text.secondary', bgcolor: activa ? `${PALETA[s.tono]}1A` : 'transparent',
+                  fontWeight: activa ? 600 : 400,
                 }}>
                 <IconoSeleccion valor={s.valor} sx={{ fontSize: 17 }} />
                 <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.etiqueta}</Box>
@@ -61,7 +64,7 @@ export default function Depuracion({ seleccion = '', color = '', deshabilitado, 
               <ButtonBase disabled={deshabilitado} aria-pressed={activo} aria-label={`Color ${c.etiqueta.toLowerCase()}`}
                 onClick={() => alCambiar({ color: activo ? '' : c.valor })}
                 sx={{
-                  width: 22, height: 22, borderRadius: '50%', bgcolor: c.hex,
+                  width: 24, height: 24, borderRadius: '50%', bgcolor: c.hex,
                   boxShadow: activo ? `0 0 0 2px ${PALETA.superficie}, 0 0 0 4px ${c.hex}` : `inset 0 0 0 1px rgba(0,0,0,.18)`,
                 }} />
             </Tooltip>

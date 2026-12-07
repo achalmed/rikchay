@@ -1,4 +1,4 @@
-"""rikchay/editores.py — lo que la Mediateca ofrece a los editores del estudio por «medios.v1» y «medios.v2»
+"""rikchay/editores.py — lo que la Mediateca ofrece a los editores del estudio por «medios.v2»
 (editores E2b, fase 10.2b, 2026-10-20).
 
 Antes el proxy de Prensa leía y escribía las tablas de la Mediateca con su sesión. Ahora pide operaciones, y cada una
@@ -44,7 +44,9 @@ log = logging.getLogger("qillqa.fototeca")
 def _ficha(f: mm.Foto, album: str = "") -> dict:
     return {"id": f.id, "titulo": f.titulo or "", "nombre_original": f.nombre_original or "", "album": album,
             "archivo": f.archivo, "sha256": f.sha256, "ajustes": f.ajustes or {}, "medio": f.medio,
-            "version": ft.clave_ajustes(f.ajustes), "estado": f.estado, "descripcion": f.descripcion or ""}
+            "version": ft.clave_ajustes(f.ajustes), "estado": f.estado, "descripcion": f.descripcion or "",
+            # Cuándo se tomó (2026-10-22): la Semana ordena sus fotos por fecha y hora dentro de cada actividad.
+            "tomada_en": f.tomada_en.isoformat() if f.tomada_en else None}
 
 
 async def fotos_para_editor(album: str = "", limite: int = 300) -> list[dict]:
@@ -178,6 +180,21 @@ async def vincular(foto_id: int, vinculo: dict) -> dict | None:
 async def huella_de_archivo(archivo: str) -> str | None:
     async with SesionMediateca() as sesion:
         return (await sesion.execute(select(mm.Foto.sha256).where(mm.Foto.archivo == archivo))).scalar_one_or_none()
+
+
+async def renombrar_album(prefijo: str, nombre: str) -> int:
+    """El álbum cuyo nombre es `prefijo` o empieza por «`prefijo` · » pasa a llamarse `nombre` (2026-11-09: el álbum de una
+    actividad de la Semana, «SR-04 · A-01 · título», sigue el título vigente de la actividad, que vive en la Agenda).
+    Devuelve cuántos cambió (0 si ya se llamaba así o si otro álbum ya tiene ese nombre)."""
+    async with SesionMediateca() as sesion:
+        filas = (await sesion.execute(select(mm.AlbumFoto).where(
+            (mm.AlbumFoto.nombre == prefijo) | mm.AlbumFoto.nombre.startswith(f"{prefijo} · ")).order_by(mm.AlbumFoto.id))).scalars().all()
+        ocupado = (await sesion.execute(select(mm.AlbumFoto.id).where(mm.AlbumFoto.nombre == nombre[:200]))).first()
+        if not filas or ocupado:
+            return 0
+        filas[0].nombre = nombre[:200]
+        await sesion.commit()
+        return 1
 
 
 async def album(nombre: str, descripcion: str, usuario_id: int | None) -> int:

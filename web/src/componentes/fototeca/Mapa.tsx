@@ -32,7 +32,7 @@ import AddLocationAltOutlinedIcon from '@mui/icons-material/AddLocationAltOutlin
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined'
-import { api, confirmar, PALETA } from '@qillqa/tiqsi'
+import { api, confirmar, usarPaleta } from '@qillqa/tiqsi'
 import { type Foto, type Lugar, type Pagina, traerImagen, urlMiniatura } from './modelo'
 
 const TESELAS = (import.meta.env.VITE_MAPA_TESELAS as string | undefined) || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
@@ -99,6 +99,7 @@ function DialogoLugar({ lugar, alCerrar, alGuardar }: { lugar: Partial<Lugar> | 
 }
 
 export default function Mapa({ consulta, lugares, soloLectura, alAbrir, alCambiarLugares, alVerLugar, avisar }: Props) {
+  const PALETA = usarPaleta()  // la oscura dentro de la Mediateca (SiempreOscuro); la de la página en el selector
   const tema = useTheme()
   const angosta = useMediaQuery(tema.breakpoints.down('md'))
   const caja = useRef<HTMLDivElement>(null)
@@ -270,7 +271,7 @@ export default function Mapa({ consulta, lugares, soloLectura, alAbrir, alCambia
       {/* Los lugares con nombre. */}
       <Box sx={{ width: angosta ? '100%' : 300, flexShrink: 0, overflowY: 'auto', bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 1.5, p: 1.5 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
-          <Typography sx={{ fontWeight: 650, fontSize: 14.5, flex: 1 }}>Lugares</Typography>
+          <Typography sx={{ fontWeight: 600, fontSize: 14, flex: 1 }}>Lugares</Typography>
           {!soloLectura && (
             <Button size="small" startIcon={<AddLocationAltOutlinedIcon />} onClick={() => setCreando(true)} disabled={creando}>Nuevo lugar</Button>
           )}
@@ -282,7 +283,7 @@ export default function Mapa({ consulta, lugares, soloLectura, alAbrir, alCambia
           <Box key={l.id} sx={{ display: 'flex', alignItems: 'center', gap: 0.5, py: 0.5, borderTop: '1px solid', borderColor: 'divider' }}>
             <IconButton size="small" onClick={() => ir(l)} aria-label={`Ir a ${l.nombre} en el mapa`}><PlaceOutlinedIcon fontSize="small" /></IconButton>
             <Box sx={{ flex: 1, minWidth: 0 }}>
-              <Typography noWrap sx={{ fontSize: 13.5 }}>{l.nombre}</Typography>
+              <Typography noWrap sx={{ fontSize: 14 }}>{l.nombre}</Typography>
               <Typography variant="caption" color="text.secondary">{l.n} foto{l.n === 1 ? '' : 's'} · {l.radio_m} m</Typography>
             </Box>
             {l.n > 0 && <Button size="small" onClick={() => alVerLugar(l.nombre)}>Ver fotos</Button>}

@@ -17,7 +17,7 @@ export const MEDIATECA = definirModuloWeb({
   corto: 'Fotos',
   ruta: '/fototeca',
   icono: PhotoLibraryOutlinedIcon,
-  descripcion: 'Las fotos originales de la entidad: subir, organizar en álbumes, etiquetar, editar y exportar para informes y publicaciones.',
+  descripcion: 'Las fotos originales de la entidad: subir, organizar en álbumes, etiquetar y exportar.',
   opciones: [
     { etiqueta: 'Todas', ruta: '/fototeca', icono: PhotoLibraryOutlinedIcon },
     { etiqueta: 'Por revisar', ruta: '/fototeca?ver=revisar', icono: RateReviewOutlinedIcon, ayuda: 'Las recién subidas: decidir si son públicas o reservadas' },

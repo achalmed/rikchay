@@ -50,7 +50,7 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import RestoreFromTrashOutlinedIcon from '@mui/icons-material/RestoreFromTrashOutlined'
 import LinkIcon from '@mui/icons-material/Link'
 import NewspaperOutlinedIcon from '@mui/icons-material/NewspaperOutlined'
-import { api, PALETA, rol } from '@qillqa/tiqsi'
+import { Pieza, api, descargarBlob, usarPaleta, rol, subirArchivo } from '@qillqa/tiqsi'
 import {
   ESTADOS, NOMBRE_VINCULO, PRESETS, RUTA_VINCULO, type Album, type Foto, type Lugar, bajar, exportar, nombreDia, pesoLegible,
   traerImagen, urlVista, diaDe, esVideo, duracionLegible, seleccionDeTecla,
@@ -81,6 +81,7 @@ interface Props {
 
 /** El video, con su póster mientras carga (enlace firmado: el <video> no manda el token). */
 function Reproductor({ foto }: { foto: Foto }) {
+  const PALETA = usarPaleta()  // la oscura dentro de la Mediateca (SiempreOscuro); la de la página en el selector
   const [poster, setPoster] = useState('')
   const [fuente, setFuente] = useState('')
   const [error, setError] = useState('')
@@ -152,6 +153,7 @@ function Campo({ etiqueta, children }: { etiqueta: string; children: React.React
 }
 
 export default function Visor({ fotos, indice, alCambiarIndice, albumes, lugares, etiquetas, personas, soloLectura, alActualizar, alEditar, alPapelera, avisar }: Props) {
+  const PALETA = usarPaleta()  // la oscura dentro de la Mediateca (SiempreOscuro); la de la página en el selector
   const navegar = useNavigate()
   const tema = useTheme()
   const angosta = useMediaQuery(tema.breakpoints.down('md'))
@@ -239,6 +241,31 @@ export default function Visor({ fotos, indice, alCambiarIndice, albumes, lugares
     window.addEventListener('keydown', tecla)
     return () => window.removeEventListener('keydown', tecla)
   }, [indice, fotos, alCambiarIndice, soloLectura])
+
+  // Deslizar a un lado cambia de foto (2026-11-13, celular): con el dedo o el lápiz, 50 px de lado y más de lado que de
+  // alto; nunca con dos dedos (pellizcar), con la página ampliada, marcando caras ni sobre los controles de un video.
+  const deslizar = useRef<{ id: number; x: number; y: number; dedos: number } | null>(null)
+  const eventosDeslizar = {
+    onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.pointerType === 'mouse') return
+      if (deslizar.current) { deslizar.current.dedos += 1; return }
+      const t = e.target as HTMLElement
+      if (modoCaras || t.closest('video, button, input, [role="slider"]')) return
+      deslizar.current = { id: e.pointerId, x: e.clientX, y: e.clientY, dedos: 1 }
+    },
+    onPointerUp: (e: React.PointerEvent<HTMLDivElement>) => {
+      const d = deslizar.current
+      if (!d || d.id !== e.pointerId) return
+      deslizar.current = null
+      const ampliada = (window.visualViewport?.scale ?? 1) > 1.01
+      const dx = e.clientX - d.x
+      const dy = e.clientY - d.y
+      if (d.dedos > 1 || ampliada || indice === null || Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return
+      if (dx < 0 && indice < fotos.length - 1) alCambiarIndice(indice + 1)
+      if (dx > 0 && indice > 0) alCambiarIndice(indice - 1)
+    },
+    onPointerCancel: () => { deslizar.current = null },
+  }
 
   if (indice === null || !resumen) return null
   // La lista manda en lo que cambia (ajustes guardados en el editor); el detalle aporta el EXIF.
@@ -364,7 +391,8 @@ export default function Visor({ fotos, indice, alCambiarIndice, albumes, lugares
     <Dialog open fullScreen onClose={() => alCambiarIndice(null)} PaperProps={{ sx: { bgcolor: PALETA.oscuroVisor } }}>
       <Box ref={contenedor} sx={{ display: 'flex', flexDirection: angosta ? 'column' : 'row', height: '100%', overflow: angosta ? 'auto' : 'hidden' }}>
         {/* La foto. */}
-        <Box sx={{ position: 'relative', flex: angosta ? '0 0 auto' : 1, height: angosta ? '62dvh' : '100%', display: 'grid', placeItems: 'center', p: { xs: 1, md: 3 }, minWidth: 0 }}>
+        <Box {...eventosDeslizar} sx={{ position: 'relative', flex: angosta ? '0 0 auto' : 1, height: angosta ? '62dvh' : '100%', display: 'grid', placeItems: 'center', p: { xs: 1, md: 3 }, minWidth: 0,
+          touchAction: modoCaras ? undefined : 'pan-y pinch-zoom' }}>
           {/* Caja absoluta: el alto en % de una imagen dentro de una rejilla no se resuelve. */}
           <Box sx={{ position: 'absolute', inset: { xs: '52px 8px 8px', md: '56px 24px 24px' }, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             {modoCaras && !video && !enAlterna ? (
@@ -388,7 +416,11 @@ export default function Visor({ fotos, indice, alCambiarIndice, albumes, lugares
             <Tooltip title="Cerrar (Esc)">
               <IconButton onClick={() => alCambiarIndice(null)} sx={{ color: '#fff' }} aria-label="Cerrar"><CloseIcon /></IconButton>
             </Tooltip>
-            <Typography variant="body2" sx={{ opacity: 0.8 }}>{indice + 1} de {fotos.length}</Typography>
+            {/* En una línea: a 375 px los siete botones lo partían en «2 / de / 6»; en el celular, «2/6» (2026-11-14). */}
+            <Typography variant="body2" sx={{ opacity: 0.8, whiteSpace: 'nowrap', flexShrink: 0 }}>
+              <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>{indice + 1} de {fotos.length}</Box>
+              <Box component="span" sx={{ display: { xs: 'inline', sm: 'none' } }}>{indice + 1}/{fotos.length}</Box>
+            </Typography>
             <Box sx={{ flex: 1 }} />
             {!soloLectura && !f.eliminada_en && (
               <Tooltip title={f.favorita ? 'Quitar de favoritas' : 'Marcar como favorita'}>
@@ -419,6 +451,20 @@ export default function Visor({ fotos, indice, alCambiarIndice, albumes, lugares
                 </IconButton>
               </span>
             </Tooltip>
+            {/* «Raphi ▸» (R6, 2026-10-27): convertir el original (HEIC a JPG, AVIF, sin metadatos…) y guardarlo como su
+                versión «Conversión»; el original no se toca. Sin Raphi montada, no aparece. */}
+            {!f.eliminada_en && (
+              <Pieza pieza="raphi.Acciones" variante="icono" color="#fff" nombre={f.nombre_original || `foto-${f.id}`}
+                archivo={() => descargarBlob(`/api/fototeca/${f.id}/original`)} etiquetaGuardar="Guardar como versión"
+                sugeridas={video ? ['comprimir_video', 'recortar_medio'] : ['comprimir_imagen', 'quitar_metadatos_archivo']}
+                guardar={soloLectura ? undefined : async (resultado: Blob, nombre: string) => {
+                  const datos = new FormData()
+                  datos.append('archivo', resultado, nombre)
+                  await subirArchivo(`/api/fototeca/${f.id}/version`, datos)
+                  setVersiones(await api<DatosVersiones>(`/api/fototeca/${resumen.id}/versiones`))
+                  avisar('success', `«${nombre}» quedó como versión de esta foto.`)
+                }} />
+            )}
             {conPrensa && !f.eliminada_en && !video && (
               <Tooltip title="Usar en Prensa: abrirla en el editor de fotos y videos (con sus ajustes)">
                 <span>
@@ -486,13 +532,15 @@ export default function Visor({ fotos, indice, alCambiarIndice, albumes, lugares
               helperText="Solo las públicas van a publicaciones e informes">
               {ESTADOS.map((e) => (
                 <MenuItem key={e.valor} value={e.valor}>
-                  <Box component="span" sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: e.color, display: 'inline-block', mr: 1 }} />
+                  <Box component="span" sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: PALETA[e.tono], display: 'inline-block', mr: 1 }} />
                   {e.etiqueta}
                 </MenuItem>
               ))}
             </TextField>
             <Box sx={{ pb: 3 }}>
-              <Rating value={f.calificacion} readOnly={soloLectura} onChange={(_, v) => void guardar({ calificacion: v ?? 0 })} />
+              <Rating value={f.calificacion} readOnly={soloLectura} onChange={(_, v) => void guardar({ calificacion: v ?? 0 })}
+                // En español para el lector de pantalla (MUI dice «1 Star» y «Empty»; 2026-11-14).
+                getLabelText={(v) => `${v} ${v === 1 ? 'estrella' : 'estrellas'}`} emptyLabelText="Sin calificar" />
             </Box>
           </Box>
           <Campo etiqueta="Selección">

@@ -6,7 +6,7 @@
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 import { useEffect, useState } from 'react'
-import { PALETA } from '@qillqa/tiqsi'
+import { usarPaleta } from '@qillqa/tiqsi'
 import { type Foto, traerImagen, urlMiniatura } from './modelo'
 
 export interface DatosVersiones {
@@ -15,7 +15,7 @@ export interface DatosVersiones {
   versiones: Foto[]
 }
 
-const TIPOS: Record<string, string> = { edicion: 'Edición', recorte: 'Recorte', exportacion: 'Pieza de prensa' }
+const TIPOS: Record<string, string> = { edicion: 'Edición', recorte: 'Recorte', exportacion: 'Pieza de prensa', conversion: 'Conversión' }
 
 function Miniatura({ foto }: { foto: Foto }) {
   const [url, setUrl] = useState('')
@@ -37,6 +37,7 @@ function rotulo(f: Foto): string {
 }
 
 export default function Versiones({ datos, actual, alElegir }: { datos: DatosVersiones; actual: number; alElegir: (f: Foto) => void }) {
+  const PALETA = usarPaleta()  // la oscura dentro de la Mediateca (SiempreOscuro); la de la página en el selector
   if (!datos.original || !datos.versiones.length) return null
   const todas = [datos.original, ...datos.versiones]
   return (
@@ -50,7 +51,7 @@ export default function Versiones({ datos, actual, alElegir }: { datos: DatosVer
             sx={{ flexShrink: 0, width: 72, p: 0.5, border: '1px solid', borderColor: activa ? PALETA.guinda : 'divider', borderRadius: 1.5,
               bgcolor: activa ? PALETA.guindaSuave : 'transparent', cursor: 'pointer', font: 'inherit', color: 'text.primary', textAlign: 'center' }}>
             <Miniatura foto={f} />
-            <Typography variant="caption" sx={{ display: 'block', lineHeight: 1.25, mt: 0.5, fontWeight: activa ? 650 : 400 }}>{rotulo(f)}</Typography>
+            <Typography variant="caption" sx={{ display: 'block', lineHeight: 1.25, mt: 0.5, fontWeight: activa ? 600 : 400 }}>{rotulo(f)}</Typography>
           </Box>
         )
       })}

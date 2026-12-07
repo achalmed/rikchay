@@ -29,7 +29,7 @@ def test_sola_no_carga_nada_de_qillqa(tmp_path):
     datos = json.loads(r.stdout.strip().splitlines()[-1])
     assert datos["ajenos"] == []                                                       # nada de Qillqa
     assert datos["informe"] == [{"id": "fototeca", "nombre": "Mediateca", "version": "0.1.0"}]
-    assert set(datos["capacidades"]) == {"identidad.v1", "medios.v1", "medios.v2"}       # ni «semanas.v1» ni «etiquetas.v1»
+    assert set(datos["capacidades"]) == {"identidad.v1", "medios.v2"}       # ni «semanas.v1» ni «etiquetas.v1» (ni la v1, retirada)
 
 
 def test_sola_atiende_con_su_propia_sesion(tmp_path, monkeypatch):

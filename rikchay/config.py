@@ -45,6 +45,5 @@ def url_base() -> str:
         return config.mediateca_database_url
     base, _, nombre = config.database_url.rpartition("/")
     nombre, signo, parametros = nombre.partition("?")
-    # La documental de producción se llama aún «sgdp» hasta que el corte la renombre: su Mediateca es «mediateca».
-    nueva = "mediateca" if nombre in ("qillqa", "sgdp") else f"{nombre}_mediateca"
+    nueva = "mediateca" if nombre == "qillqa" else f"{nombre}_mediateca"
     return f"{base}/{nueva}{signo}{parametros}"

@@ -358,8 +358,13 @@ async def _album_de_actividad(sesion: AsyncSession, semana_id: int, actividad: s
         return None
     titulo = a["titulo"]
     nombre = " · ".join(x for x in (a["semana"], actividad, titulo) if x)[:200]
-    existente = (await sesion.execute(select(AlbumFoto).where(AlbumFoto.nombre == nombre))).scalars().first()
+    # Se busca por «SR-NN · A-NN», lo estable: el título vive en la Agenda y puede cambiar (2026-11-09); el álbum lo sigue.
+    prefijo = f"{a['semana']} · {actividad}"
+    existente = (await sesion.execute(select(AlbumFoto).where(
+        (AlbumFoto.nombre == prefijo) | AlbumFoto.nombre.startswith(f"{prefijo} · ")).order_by(AlbumFoto.id))).scalars().first()
     if existente:
+        if existente.nombre != nombre:
+            existente.nombre = nombre
         return existente.id
     album = AlbumFoto(nombre=nombre, fecha=a["fecha"], creado_por=usuario_id,
                       descripcion=f"Actividad {actividad} de la semana {a['semana']}")
@@ -489,6 +494,7 @@ async def cambiar_lote(
         raise HTTPException(404, "Álbum no encontrado.")
     fotos = (await sesion.execute(select(Foto).where(Foto.id.in_(datos.ids)))).scalars().all()
     ahora = datetime.now().astimezone()
+    estados_antes = {f.id: f.estado for f in fotos}
     for f in fotos:
         if datos.etiquetas_agregar or datos.etiquetas_quitar:
             f.etiquetas = ft.normalizar_lista(_quitar(f.etiquetas or [], datos.etiquetas_quitar) + datos.etiquetas_agregar)
@@ -517,6 +523,8 @@ async def cambiar_lote(
             f.color = datos.color
         if datos.papelera is not None:
             f.eliminada_en = ahora if datos.papelera else None
+        # La que pasa a pública, lista para publicar: el tema «Fotos y videos · Oficiales» (2026-11-09).
+        await ft.anunciar_oficial(sesion, f, estados_antes[f.id], usuario.id)
     await sesion.commit()
     return {"cambiadas": len(fotos)}
 
@@ -1056,6 +1064,7 @@ async def cambiar(
     if datos.personas is not None:
         foto.personas = ft.normalizar_lista(datos.personas)
         await cr.soltar_caras_sin_nombre(sesion, foto)
+    estado_antes = foto.estado
     if datos.estado is not None:
         if datos.estado not in ft.ESTADOS:
             raise HTTPException(422, "Estado desconocido.")
@@ -1083,6 +1092,8 @@ async def cambiar(
         except ValueError:
             raise HTTPException(422, "Fecha inválida.")
         foto.tomada_en = nueva if nueva.tzinfo else nueva.replace(tzinfo=ft.zona())
+    # La que pasa a pública, lista para publicar: el tema «Fotos y videos · Oficiales» (2026-11-09).
+    await ft.anunciar_oficial(sesion, foto, estado_antes, usuario.id)
     await sesion.commit()
     await sesion.refresh(foto)
     return (await _vigentes([ft.ficha(foto, detalle=True)]))[0]
@@ -1107,6 +1118,44 @@ async def restaurar(foto_id: int, usuario: Usuario = Depends(usuario_actual),
     foto.eliminada_en = None
     await sesion.commit()
     return {"ok": True}
+
+
+@router.post("/{foto_id}/version")
+async def nueva_version(foto_id: int, archivo: UploadFile = File(...), usuario: Usuario = Depends(usuario_actual),
+                        sesion: AsyncSession = Depends(obtener_sesion_mediateca)) -> dict:
+    """Otro archivo de la misma foto, hecho fuera de la Mediateca (el JPG de un HEIC, una copia comprimida o sin
+    metadatos que devuelve Raphi, R6 del 2026-10-27): entra como una foto más, en el álbum de su original y como su
+    versión de tipo «conversion». El original no se toca. Si ese archivo ya estaba (misma huella), se usa el que había."""
+    _puede_escribir(usuario)
+    original = await _foto(sesion, foto_id, papelera_ok=False)
+    nombre = Path(archivo.filename or "version.jpg").name
+    if not ft.admitido(nombre):
+        raise HTTPException(400, "No es una foto (JPG, PNG, WEBP, HEIC, AVIF o TIFF) ni un video (MP4, MOV o WEBM): la Mediateca no lo guarda.")
+    maximo = ft.MAX_VIDEO if ft.es_video(nombre) else ft.MAX_FOTO
+    tmp = ft.carpeta_temporal() / f"{uuid.uuid4().hex}{Path(nombre).suffix.lower()}"
+    tam = 0
+    with tmp.open("wb") as fh:
+        while trozo := await archivo.read(1024 * 1024):
+            tam += len(trozo)
+            if tam > maximo:
+                break
+            fh.write(trozo)
+    if tam > maximo:
+        tmp.unlink(missing_ok=True)
+        raise HTTPException(413, f"Pesa más de {maximo // 1024 // 1024} MB.")
+    try:
+        derivada, nueva = await ft.registrar(sesion, tmp, nombre, usuario.id, mover=True, datos={"album_id": original.album_id})
+    except ft.ErrorFototeca as e:
+        tmp.unlink(missing_ok=True)
+        raise HTTPException(400, str(e)) from e
+    if derivada.id == original.id:
+        raise HTTPException(409, "Es el mismo archivo que el original.")
+    ya = (await sesion.execute(select(Version.id).where(Version.original_id == original.id,
+                                                        Version.derivada_id == derivada.id))).first()
+    if ya is None:
+        sesion.add(Version(original_id=original.id, derivada_id=derivada.id, tipo="conversion", ajustes={}))
+    await sesion.commit()
+    return {"ficha": ft.ficha(derivada), "nueva": nueva}
 
 
 class Vinculo(BaseModel):

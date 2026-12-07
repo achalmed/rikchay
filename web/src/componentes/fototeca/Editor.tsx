@@ -16,7 +16,8 @@ import Button from '@mui/material/Button'
 import IconButton from '@mui/material/IconButton'
 import Typography from '@mui/material/Typography'
 import Slider from '@mui/material/Slider'
-import Chip from '@mui/material/Chip'
+import ToggleButton from '@mui/material/ToggleButton'
+import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Tooltip from '@mui/material/Tooltip'
 import Menu from '@mui/material/Menu'
 import MenuItem from '@mui/material/MenuItem'
@@ -31,7 +32,7 @@ import FlipIcon from '@mui/icons-material/Flip'
 import AutoFixHighOutlinedIcon from '@mui/icons-material/AutoFixHighOutlined'
 import RestartAltIcon from '@mui/icons-material/RestartAlt'
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined'
-import { api, PALETA } from '@qillqa/tiqsi'
+import { api, usarPaleta } from '@qillqa/tiqsi'
 import { PRESETS, type Ajustes, type Foto, bajar, dibujarEncuadre, exportar, filtroCss, recorteCentrado, traerImagen, urlCruda } from './modelo'
 
 type Recorte = [number, number, number, number]
@@ -56,6 +57,7 @@ interface Props {
 }
 
 export default function Editor({ foto, alCerrar, alGuardar, avisar }: Props) {
+  const PALETA = usarPaleta()  // la oscura dentro de la Mediateca (SiempreOscuro); la de la página en el selector
   const tema = useTheme()
   const angosta = useMediaQuery(tema.breakpoints.down('md'))
   const lienzo = useRef<HTMLCanvasElement>(null)
@@ -220,10 +222,16 @@ export default function Editor({ foto, alCerrar, alGuardar, avisar }: Props) {
     <Box onPointerDown={empezar(posicion)}
       sx={{ position: 'absolute', width: 22, height: 22, borderColor: '#fff', borderStyle: 'solid', borderWidth: 0, touchAction: 'none', ...sx }} />
   )
+  // «Restablecer» a la vista (2026-11-13): el doble clic sobre el deslizador no existe con el dedo; sigue valiendo con el ratón.
+  const botonRestablecer = (alPulsar: () => void, cambiado: boolean, etiqueta: string) => cambiado && (
+    <Button size="small" onClick={alPulsar} aria-label={`Restablecer ${etiqueta.toLowerCase()}`}
+      sx={{ minWidth: 0, py: 0, px: 0.75, fontSize: 12, color: 'text.secondary', ml: 'auto', mr: 0.5 }}>Restablecer</Button>
+  )
   const deslizador = (clave: 'brillo' | 'contraste' | 'saturacion', etiqueta: string) => (
     <Box sx={{ px: 0.5 }}>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 26 }}>
         <Typography variant="caption">{etiqueta}</Typography>
+        {botonRestablecer(() => setAj((a) => ({ ...a, [clave]: 1 })), Math.abs((aj[clave] ?? 1) - 1) > 1e-6, etiqueta)}
         <Typography variant="caption" color="text.secondary">{Math.round(((aj[clave] ?? 1) - 1) * 100)}</Typography>
       </Box>
       <Slider size="small" min={0.5} max={1.5} step={0.01} value={aj[clave] ?? 1}
@@ -238,7 +246,7 @@ export default function Editor({ foto, alCerrar, alGuardar, avisar }: Props) {
         <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1, color: '#fff' }}>
             <IconButton onClick={alCerrar} sx={{ color: '#fff' }} aria-label="Cerrar sin guardar"><CloseIcon /></IconButton>
-            <Typography noWrap sx={{ fontSize: 14.5, flex: 1 }}>Editar · {foto.titulo || foto.nombre_original}</Typography>
+            <Typography noWrap sx={{ fontSize: 14, flex: 1 }}>Editar · {foto.titulo || foto.nombre_original}</Typography>
           </Box>
           <Box ref={setZona} sx={{ flex: 1, minHeight: 0, m: { xs: 1.5, md: 3 }, display: 'grid', placeItems: 'center', position: 'relative' }}>
             {!img && <CircularProgress sx={{ color: '#fff', position: 'absolute' }} />}
@@ -271,8 +279,9 @@ export default function Editor({ foto, alCerrar, alGuardar, avisar }: Props) {
             <Tooltip title="Voltear vertical"><IconButton color={aj.voltear_v ? 'primary' : 'default'} onClick={() => voltear('voltear_v')}><FlipIcon sx={{ transform: 'rotate(90deg)' }} /></IconButton></Tooltip>
           </Box>
           <Box sx={{ px: 0.5, mb: 1 }}>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 26 }}>
               <Typography variant="caption">Enderezar</Typography>
+              {botonRestablecer(() => setAj((a) => ({ ...a, enderezar: 0 })), Math.abs(aj.enderezar ?? 0) > 1e-6, 'Enderezar')}
               <Typography variant="caption" color="text.secondary">{(aj.enderezar ?? 0).toFixed(1)}°</Typography>
             </Box>
             <Slider size="small" min={-15} max={15} step={0.1} value={aj.enderezar ?? 0} track={false}
@@ -280,12 +289,15 @@ export default function Editor({ foto, alCerrar, alGuardar, avisar }: Props) {
               onDoubleClick={() => setAj((a) => ({ ...a, enderezar: 0 }))} />
           </Box>
           <Typography variant="subtitle2" sx={{ mb: 0.75 }}>Recorte</Typography>
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mb: 0.5 }}>
-            {PROPORCIONES.map((p) => (
-              <Chip key={p.clave} size="small" label={p.etiqueta} color={proporcion === p.clave ? 'primary' : 'default'}
-                variant={proporcion === p.clave ? 'filled' : 'outlined'} onClick={() => elegirProporcion(p.clave)} />
-            ))}
-          </Box>
+          {/* Un control segmentado en tres columnas, no una nube de pastillas (Edison, 2026-11-08): las seis proporciones
+              quedan alineadas en dos filas y la elegida va tenue, porque la acción rellena del panel es «Guardar»
+              (Von Restorff; antes «16:9» quedaba sola en un segundo renglón y «Libre» iba rellena, 2026-11-14). */}
+          <ToggleButtonGroup exclusive size="small" value={proporcion} aria-label="Proporción del recorte"
+            onChange={(_, v: string | null) => v && elegirProporcion(v)}
+            sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', mb: 0.5,
+              '& .MuiToggleButton-root': { minHeight: 32, py: 0.5, px: 0.75, fontSize: 13, textTransform: 'none', whiteSpace: 'nowrap' } }}>
+            {PROPORCIONES.map((p) => <ToggleButton key={p.clave} value={p.clave}>{p.etiqueta}</ToggleButton>)}
+          </ToggleButtonGroup>
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
             Arrastre el marco o sus esquinas. {Math.round(medidas.w * rw * (foto.ancho / Math.max(1, img?.naturalWidth ?? foto.ancho)))} ×{' '}
             {Math.round(medidas.h * rh * (foto.ancho / Math.max(1, img?.naturalWidth ?? foto.ancho)))} px del original.
@@ -312,7 +324,7 @@ export default function Editor({ foto, alCerrar, alGuardar, avisar }: Props) {
         </Box>
       </Box>
       <Menu anchorEl={menuExportar} open={Boolean(menuExportar)} onClose={() => setMenuExportar(null)}>
-        <MenuItem disabled sx={{ fontSize: 12.5 }}>Guarda los ajustes y descarga en:</MenuItem>
+        <MenuItem disabled sx={{ fontSize: 13 }}>Guarda los ajustes y descarga en:</MenuItem>
         {PRESETS.map((p) => <MenuItem key={p.clave} onClick={() => void guardarYExportar(p.clave)}>{p.etiqueta}</MenuItem>)}
       </Menu>
     </Dialog>

@@ -26,7 +26,8 @@ async def _preparar_base(_anfitrion) -> None:
 MANIFIESTO = Manifiesto(
     id="fototeca", nombre="Mediateca", version=VERSION, contrato="^0.1",
     routers=[fototeca.router], prefijos=("/api/fototeca",),
-    ofrece={"medios.v1": fototeca_contrato.V1, "medios.v2": fototeca_contrato.V2},
+    # «medios.v1» (con sus modelos) se retiró el 2026-11-12: todos usan la v2.
+    ofrece={"medios.v2": fototeca_contrato.V2},
     resolutores={"foto": fototeca_contrato.resolver_foto},
     necesita=("identidad.v1",), aprovecha=("semanas.v1", "etiquetas.v1"),
     al_arrancar=[_preparar_base],

@@ -16,7 +16,7 @@ import TextField from '@mui/material/TextField'
 import Autocomplete from '@mui/material/Autocomplete'
 import Typography from '@mui/material/Typography'
 import CircularProgress from '@mui/material/CircularProgress'
-import { PALETA } from '@qillqa/tiqsi'
+import { usarPaleta } from '@qillqa/tiqsi'
 import { type Foto, traerImagen, urlCruda } from './modelo'
 
 export interface Cara {
@@ -199,6 +199,7 @@ export function PreguntaCara({ elegida, personas, ocupado, alGuardar, alQuitar, 
 
 /** Las caras de la foto en la ficha: retrato, nombre y la propuesta pendiente. */
 export function ListaCaras({ caras, propuestas, alElegir }: { caras: Cara[]; propuestas: Propuesta[]; alElegir: (e: Elegida) => void }) {
+  const PALETA = usarPaleta()  // la oscura dentro de la Mediateca (SiempreOscuro); la de la página en el selector
   if (!caras.length && !propuestas.length) return null
   return (
     <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>

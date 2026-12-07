@@ -12,7 +12,7 @@ sus propias cuentas, o dentro de una plataforma que lo monte por su manifiesto (
 ## Probarlo
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt -e '.[pruebas,sola]'   # requiere tiqsi
+/usr/bin/python3 -m venv .venv && .venv/bin/pip install -r requirements.txt -e '.[pruebas,sola]'   # requiere tiqsi
 .venv/bin/python -m pytest -q tests
 npm install && npm run web:construir
 MEDIATECA_DATABASE_URL=postgresql+asyncpg://usuario:clave@127.0.0.1:5432/rikchay MEDIATECA_DIR=/ruta/mediateca \

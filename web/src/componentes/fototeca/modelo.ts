@@ -6,7 +6,8 @@
  * (girar → voltear → enderezar → recortar): lo que el editor muestra en su lienzo
  * es lo que sale al exportar. Si cambia allá, cambia aquí.
  */
-import { api, cerrarSesion, PALETA, token } from '@qillqa/tiqsi'
+import { esperarActiva } from './colaSubida'
+import { api, cerrarSesion, token } from '@qillqa/tiqsi'
 
 export type Estado = 'por_revisar' | 'publica' | 'reservada'
 /** La depuración de digiKam (2026-10-19): '' = sin marca. */
@@ -148,16 +149,18 @@ export interface Pagina {
   siguiente: number | null
 }
 
-export const ESTADOS: { valor: Estado; etiqueta: string; color: string }[] = [
-  { valor: 'por_revisar', etiqueta: 'Por revisar', color: PALETA.aviso },
-  { valor: 'publica', etiqueta: 'Pública', color: PALETA.exito },
-  { valor: 'reservada', etiqueta: 'Reservada', color: PALETA.textoTenue },
+/** `tono`: el color de la paleta de quien lo pinta (`usarPaleta()[tono]`), oscura en la Mediateca y la de la página en el
+ *  selector de otros módulos. */
+export const ESTADOS: { valor: Estado; etiqueta: string; tono: string }[] = [
+  { valor: 'por_revisar', etiqueta: 'Por revisar', tono: 'aviso' },
+  { valor: 'publica', etiqueta: 'Pública', tono: 'exito' },
+  { valor: 'reservada', etiqueta: 'Reservada', tono: 'textoTenue' },
 ]
 /** La depuración, en el orden de digiKam (Alt+3, Alt+2, Alt+1; Alt+0 quita la marca). */
-export const SELECCIONES: { valor: Exclude<Seleccion, ''>; etiqueta: string; plural: string; color: string; tecla: string }[] = [
-  { valor: 'aceptada', etiqueta: 'Aceptada', plural: 'Aceptadas', color: PALETA.exito, tecla: '3' },
-  { valor: 'pendiente', etiqueta: 'Pendiente', plural: 'Pendientes', color: PALETA.aviso, tecla: '2' },
-  { valor: 'rechazada', etiqueta: 'Rechazada', plural: 'Rechazadas', color: PALETA.error, tecla: '1' },
+export const SELECCIONES: { valor: Exclude<Seleccion, ''>; etiqueta: string; plural: string; tono: string; tecla: string }[] = [
+  { valor: 'aceptada', etiqueta: 'Aceptada', plural: 'Aceptadas', tono: 'exito', tecla: '3' },
+  { valor: 'pendiente', etiqueta: 'Pendiente', plural: 'Pendientes', tono: 'aviso', tecla: '2' },
+  { valor: 'rechazada', etiqueta: 'Rechazada', plural: 'Rechazadas', tono: 'error', tecla: '1' },
 ]
 /** Alt+0…3 → la selección que marca (null = no es un atajo de depuración). */
 export function seleccionDeTecla(e: KeyboardEvent): Seleccion | null {
@@ -404,6 +407,8 @@ export async function subirFotos(
   alAvanzar: (a: AvanceSubida) => void,
   /** Fotos de una Semana de Representación: van también a su banco de trabajo y a su actividad. */
   semana?: { id: number; actividad: string } | null,
+  /** Cada archivo ya resuelto (subido, ya estaba, repetido o rechazado sin remedio): sale de la cola guardada. */
+  alResolver?: (a: File) => void,
 ): Promise<ResultadoSubida> {
   const salida: ResultadoSubida = { nuevas: [], duplicadas: [], rechazadas: [], repetidas_en_seleccion: 0, semana: null }
   const av: AvanceSubida = { fase: 'revisando', listos: 0, archivos: archivos.length, enviado: 0, total: 0, yaEstaban: 0, fallaron: 0 }
@@ -422,7 +427,7 @@ export async function subirFotos(
   archivos.forEach((a, i) => {
     const h = huellas[i]
     if (!h) return porEnviar.push(a)
-    if (vistas.has(h)) return void salida.repetidas_en_seleccion!++
+    if (vistas.has(h)) { alResolver?.(a); return void salida.repetidas_en_seleccion!++ }
     vistas.add(h)
     porPreguntar.set(h, a)
   })
@@ -436,7 +441,7 @@ export async function subirFotos(
     }
     for (const h of lista.slice(i, i + 1000)) {
       const a = porPreguntar.get(h)!
-      if (ya[h]) salida.duplicadas.push({ nombre: a.name, id: ya[h].id, en_papelera: ya[h].en_papelera })
+      if (ya[h]) { salida.duplicadas.push({ nombre: a.name, id: ya[h].id, en_papelera: ya[h].en_papelera }); alResolver?.(a) }
       else porEnviar.push(a)
     }
   }
@@ -456,11 +461,12 @@ export async function subirFotos(
   // Las que ya estaban, al álbum o la semana elegidos (antes de subir: así el álbum de la
   // actividad se crea una sola vez).
   const yaEstaban = salida.duplicadas.filter((d) => !d.en_papelera).map((d) => d.id)
-  if ((albumId || semana) && yaEstaban.length) {
+  // De a 2000 (lo que acepta el servidor; 2026-10-22: con más, todo el lote fallaba en silencio).
+  for (let i = 0; (albumId || semana) && i < yaEstaban.length; i += 2000) {
     try {
       const r = await api<{ semana: ResultadoSubida['semana'] }>('/api/fototeca/asociar', {
         method: 'POST',
-        body: JSON.stringify({ ids: yaEstaban, album_id: albumId, semana_id: semana?.id ?? null, actividad: semana?.actividad ?? '' }),
+        body: JSON.stringify({ ids: yaEstaban.slice(i, i + 2000), album_id: albumId, semana_id: semana?.id ?? null, actividad: semana?.actividad ?? '' }),
       })
       sumarSemana(r.semana)
     } catch {
@@ -496,6 +502,14 @@ export async function subirFotos(
       } catch (e) {
         const reintentable = e instanceof ErrorSubida ? e.reintentable : true
         if (e instanceof ErrorSubida && e.estado === 401) sesionCerrada = true
+        // Cortado con la pantalla apagada, la pestaña oculta o sin red (2026-10-22): no cuenta como intento; se espera
+        // a que vuelva y se reintenta. Así una suspensión del celular no deja fotos «con problema».
+        if (reintentable && !sesionCerrada && (document.visibilityState !== 'visible' || !navigator.onLine)) {
+          enCurso.set(a, 0)
+          await esperarActiva()
+          intento -= 1
+          continue
+        }
         if (!reintentable || intento >= INTENTOS || sesionCerrada) {
           salida.rechazadas.push({ nombre: a.name, motivo: e instanceof Error ? e.message : 'No se pudo subir.' })
           av.fallaron++
@@ -508,6 +522,7 @@ export async function subirFotos(
     enCurso.delete(a)
     terminado += a.size
     av.listos++
+    if (!sesionCerrada) alResolver?.(a)
     avisar()
   }
   // Con una semana, la primera va sola: crea el álbum de la actividad que usarán las demás.
