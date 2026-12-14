@@ -12,6 +12,12 @@
  *
  * Las filas lejanas no se dibujan (`content-visibility: auto`, con el alto de cada
  * fila, que ya se conoce): con miles de fotos el celular no carga con todas.
+ *
+ * LO QUE VA SOBRE LA IMAGEN (2026-12-13): al pie, sobre un degradado suave, lo que más ayuda a reconocerla sin abrirla
+ * (video y su duración, documento y su tipo, o el lugar; si no tiene lugar, su primera etiqueta) y, a la derecha, sus
+ * marcas. Con el cursor encima la foto se acerca apenas y asoman sus acciones rápidas (marcar, favorita, abrir en
+ * grande); con el dedo no hay cursor: siguen la casilla y la pulsación larga. Todo es CSS: nada se mide ni se escucha
+ * por foto. Solo las primeras filas entran escalonadas (`entrada`); lo que llega al desplazarse, sin animación.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
@@ -23,11 +29,24 @@ import StarIcon from '@mui/icons-material/Star'
 import TuneIcon from '@mui/icons-material/Tune'
 import LayersOutlinedIcon from '@mui/icons-material/LayersOutlined'
 import PlayCircleOutlineIcon from '@mui/icons-material/PlayCircleOutline'
-import { usarPaleta } from '@qillqa/tiqsi'
+import StarBorderIcon from '@mui/icons-material/StarBorder'
+import OpenInFullIcon from '@mui/icons-material/OpenInFull'
+import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined'
+import InsertDriveFileOutlinedIcon from '@mui/icons-material/InsertDriveFileOutlined'
+import { entrada, usarPaleta } from '@qillqa/tiqsi'
 import { SELECCIONES, type Foto, diaDe, duracionLegible, esVideo, hexColor, nombreDia, nombreMes, traerImagen, urlMiniatura } from './modelo'
 import { IconoSeleccion } from './Depuracion'
 
 const ESPACIO = 4
+/** Radio de una foto: el de un control de la escala (8 px). */
+const RADIO_FOTO = '8px'
+/** Un botón sobre la foto: 26 px (objetivo mínimo de 24), redondo, oscuro traslúcido. */
+const BOTON_SOBRE = {
+  border: 0, p: 0, width: 26, height: 26, borderRadius: '50%', display: 'grid', placeItems: 'center', cursor: 'pointer',
+  color: '#fff', bgcolor: 'rgba(0,0,0,.5)', transition: 'background-color .12s',
+  '&:hover': { bgcolor: 'rgba(0,0,0,.75)' },
+  '&:focus-visible': { outline: '2px solid #fff', outlineOffset: 1 },
+} as const
 
 /** Una miniatura protegida (con token), pedida al entrar en pantalla. */
 export function Miniatura({ foto, ajuste }: { foto: Pick<Foto, 'id' | 'version' | 'nombre_original'> & Partial<Pick<Foto, 'ambito'>>; ajuste?: 'cover' | 'contain' }) {
@@ -124,6 +143,21 @@ interface Props {
   albumes?: Map<number, string>
   /** Ids que ya están en este equipo (copia local): se marcan con un punto verde. */
   locales?: Set<number> | null
+  /** La foto abierta en la ficha del costado: lleva un anillo y se mantiene a la vista. */
+  activa?: number | null
+  /** Acción rápida: poner o quitar de favoritas (sin ella, no hay estrella al pasar el cursor). */
+  alFavorita?: (foto: Foto) => void
+  /** Acción rápida: abrir en grande, a pantalla completa (por omisión, lo mismo que `alAbrir`). */
+  alAmpliar?: (indice: number) => void
+  /** El lugar o la etiqueta por los que ya se filtra: el pie de las fotos no los repite. */
+  yaDicho?: { lugar?: string | null; etiqueta?: string | null }
+}
+
+/** Lo que dice el pie de una foto: el lugar o, si no tiene, su primera etiqueta. Lo que ya dice el filtro puesto
+ *  (se está viendo ese lugar o esa etiqueta) no se repite en cada foto. */
+function rotuloPie(f: Foto, yaDicho?: { lugar?: string | null; etiqueta?: string | null }): { texto: string; esLugar: boolean } {
+  if (f.lugar && f.lugar !== yaDicho?.lugar) return { texto: f.lugar, esLugar: true }
+  return { texto: f.etiquetas.find((e) => e !== yaDicho?.etiqueta) ?? '', esLugar: false }
 }
 
 export type Agrupar = 'dia' | 'mes' | 'album' | 'actividad' | 'etiqueta' | 'ninguno'
@@ -156,7 +190,7 @@ function tituloGrupo(clave: string, agrupar: Agrupar): string {
   return clave
 }
 
-export default function Cuadricula({ fotos, alto, seleccion, alMarcar, alAbrir, hayMas, cargando, alPedirMas, soloMarcar, sinDias, agrupar = 'dia', albumes, locales }: Props) {
+export default function Cuadricula({ fotos, alto, seleccion, alMarcar, alAbrir, hayMas, cargando, alPedirMas, soloMarcar, sinDias, agrupar = 'dia', albumes, locales, activa, alFavorita, alAmpliar, yaDicho }: Props) {
   const PALETA = usarPaleta()  // la oscura dentro de la Mediateca (SiempreOscuro); la de la página en el selector
   const caja = useRef<HTMLDivElement>(null)
   const final = useRef<HTMLDivElement>(null)
@@ -195,6 +229,12 @@ export default function Cuadricula({ fotos, alto, seleccion, alMarcar, alAbrir, 
     return g
   }, [fotos, modo, albumes])
   const enCelular = ancho > 0 && ancho < 600
+  const espacio = enCelular ? ESPACIO : 6
+  // La foto de la ficha se mantiene a la vista al pasar con las flechas (una sola búsqueda, al cambiar de foto).
+  useEffect(() => {
+    if (activa == null) return
+    caja.current?.querySelector(`[data-foto="${activa}"]`)?.scrollIntoView({ block: 'nearest' })
+  }, [activa])
   const altoFila = enCelular ? Math.min(alto, 130) : alto
   const conSeleccion = seleccion.size > 0
   // La pulsación larga: un temporizador por toque; si se cumple, marca y se come el clic que sigue al soltar.
@@ -225,7 +265,7 @@ export default function Cuadricula({ fotos, alto, seleccion, alMarcar, alAbrir, 
 
   return (
     <Box ref={caja} sx={{ width: '100%', userSelect: 'none' }}>
-      {ancho > 0 && grupos.map((g) => {
+      {ancho > 0 && grupos.map((g, ig) => {
         const todas = g.fotos.every((x) => seleccion.has(x.foto.id))
         return (
           <Box key={`${g.dia}-${g.fotos[0].indice}`} sx={{ mb: 2 }}>
@@ -240,13 +280,23 @@ export default function Cuadricula({ fotos, alto, seleccion, alMarcar, alAbrir, 
                 <Typography variant="caption" color="text.secondary">{g.fotos.length}</Typography>
               </Box>
             )}
-            {filasJustificadas(g.fotos, ancho, altoFila).map((f, i) => (
-              <Box key={i} sx={{ display: 'flex', gap: `${ESPACIO}px`, mb: `${ESPACIO}px`, contentVisibility: 'auto', containIntrinsicHeight: `auto ${f.alto}px` }}>
+            {filasJustificadas(g.fotos, ancho, altoFila, espacio).map((f, i) => (
+              <Box key={i} sx={{ display: 'flex', gap: `${espacio}px`, mb: `${espacio}px`, contentVisibility: 'auto', containIntrinsicHeight: `auto ${f.alto}px`,
+                // Solo lo que cabe en la primera pantalla entra escalonado.
+                ...(ig === 0 && i < 6 ? entrada(i) : {}) }}>
                 {f.fotos.map(({ foto, indice, ancho: w }) => {
                   const marcada = seleccion.has(foto.id)
+                  const esActiva = activa === foto.id
+                  const video = esVideo(foto)
+                  const documento = foto.medio === 'documento'
+                  // El rótulo necesita sitio: en una foto angosta solo van las marcas.
+                  const { texto: rotulo, esLugar } = w >= 150 ? rotuloPie(foto, yaDicho) : { texto: '', esLugar: false }
+                  const conMarcas = foto.estado === 'por_revisar' || !!foto.color || !!foto.seleccion || (foto.n_versiones ?? 0) > 0 || foto.version !== '0' || foto.favorita
+                  const conPie = video || documento || !!rotulo || conMarcas
                   return (
                     <Box
                       key={foto.id}
+                      data-foto={foto.id}
                       role="button"
                       tabIndex={0}
                       aria-label={foto.titulo || foto.nombre_original}
@@ -258,16 +308,29 @@ export default function Cuadricula({ fotos, alto, seleccion, alMarcar, alAbrir, 
                       }}
                       onKeyDown={(e) => e.key === 'Enter' && alAbrir(indice)}
                       sx={{
-                        position: 'relative', width: w, height: f.alto, flexShrink: 0, cursor: 'pointer', overflow: 'hidden', borderRadius: 0.5, WebkitTouchCallout: 'none',
-                        outline: marcada ? `3px solid ${PALETA.guinda}` : 'none', outlineOffset: -3,
-                        '&:hover .fototeca-casilla, &:focus-visible .fototeca-casilla': { opacity: 1 },
+                        position: 'relative', width: w, height: f.alto, flexShrink: 0, cursor: 'pointer', overflow: 'hidden', borderRadius: RADIO_FOTO, WebkitTouchCallout: 'none',
+                        // Destacar es un anillo: el de la marcada, en tinta; el de la abierta en la ficha, claro.
+                        outline: marcada ? `3px solid ${PALETA.guinda}` : esActiva ? `2px solid ${PALETA.texto}` : 'none', outlineOffset: marcada ? -3 : -2,
+                        '&:hover .fototeca-casilla, &:focus-visible .fototeca-casilla, &:focus-within .fototeca-casilla': { opacity: 1 },
                         '&:focus-visible': { outline: `3px solid ${PALETA.acento}` },
+                        '@media (hover: hover)': {
+                          '&:hover .fototeca-imagen': { transform: marcada ? 'scale(0.92)' : 'scale(1.035)' },
+                          '&:hover .fototeca-acciones, &:focus-within .fototeca-acciones': { opacity: 1 },
+                          '&:hover .fototeca-pie': { opacity: 1 },
+                        },
+                        '@media (prefers-reduced-motion: reduce)': {
+                          '& .fototeca-imagen': { transition: 'none' },
+                          '&:hover .fototeca-imagen': { transform: marcada ? 'scale(0.92)' : 'none' },
+                        },
                       }}
                     >
                       {/* Una rechazada se ve apagada, como en digiKam: sigue ahí, pero no distrae. */}
-                      <Box sx={{ width: '100%', height: '100%', transform: marcada ? 'scale(0.92)' : 'none', transition: 'transform .12s, opacity .12s', opacity: foto.seleccion === 'rechazada' ? 0.45 : 1 }}>
+                      <Box className="fototeca-imagen" sx={{ width: '100%', height: '100%', transform: marcada ? 'scale(0.92)' : 'none', transition: 'transform .18s cubic-bezier(.2, .7, .2, 1), opacity .12s', opacity: foto.seleccion === 'rechazada' ? 0.45 : 1 }}>
                         <Miniatura foto={foto} />
                       </Box>
+                      {/* El degradado del pie: solo donde hay algo que leer; con el cursor encima, en todas. */}
+                      <Box className="fototeca-pie" aria-hidden sx={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: Math.min(64, f.alto * 0.5), pointerEvents: 'none',
+                        background: 'linear-gradient(to top, rgba(0,0,0,.62), rgba(0,0,0,.28) 45%, rgba(0,0,0,0))', opacity: conPie ? 1 : 0, transition: 'opacity .18s' }} />
                       <Box
                         className="fototeca-casilla"
                         component="span"
@@ -293,19 +356,49 @@ export default function Cuadricula({ fotos, alto, seleccion, alMarcar, alAbrir, 
                           {marcada ? <CheckCircleIcon fontSize="small" /> : <RadioButtonUncheckedIcon fontSize="small" />}
                         </Box>
                       </Box>
-                      <Box sx={{ position: 'absolute', right: 4, bottom: 4, display: 'flex', alignItems: 'center', gap: 0.25, color: '#fff', filter: 'drop-shadow(0 0 2px rgba(0,0,0,.7))' }}>
-                        {/* Por revisar: un punto arena entre los iconos, no una barra (rediseño 2026-10-19). */}
-                        {foto.estado === 'por_revisar' && <Box title="Por revisar" sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: PALETA.aviso, mr: 0.25 }} />}
-                        {foto.color && <Box title={`Color: ${foto.color}`} sx={{ width: 9, height: 9, borderRadius: '50%', bgcolor: hexColor(foto.color), boxShadow: '0 0 0 1.5px rgba(255,255,255,.85)', mr: 0.25 }} />}
-                        {foto.seleccion && <IconoSeleccion valor={foto.seleccion} sx={{ fontSize: 15 }} titleAccess={SELECCIONES.find((x) => x.valor === foto.seleccion)?.etiqueta} />}
-                        {(foto.n_versiones ?? 0) > 0 && <LayersOutlinedIcon sx={{ fontSize: 15 }} titleAccess={foto.n_versiones === 1 ? 'Tiene una versión editada' : `Tiene ${foto.n_versiones} versiones editadas`} />}
-                        {foto.version !== '0' && <TuneIcon sx={{ fontSize: 15 }} titleAccess="Editada" />}
-                        {foto.favorita && <StarIcon sx={{ fontSize: 16 }} titleAccess="Favorita" />}
+                      <Box sx={{ position: 'absolute', left: 8, right: 8, bottom: 6, display: 'flex', alignItems: 'center', gap: 0.75, color: '#fff', pointerEvents: 'none', minWidth: 0 }}>
+                        {video && (
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25, fontSize: 12, fontWeight: 600, flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>
+                            <PlayCircleOutlineIcon sx={{ fontSize: 16 }} titleAccess="Video" />
+                            {duracionLegible(foto.duracion)}
+                          </Box>
+                        )}
+                        {documento && (
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25, fontSize: 12, fontWeight: 600, flexShrink: 0, letterSpacing: 0.4 }}>
+                            <InsertDriveFileOutlinedIcon sx={{ fontSize: 15 }} titleAccess="Documento" />
+                            {(foto.nombre_original.split('.').pop() ?? '').toUpperCase().slice(0, 5)}
+                          </Box>
+                        )}
+                        {rotulo ? (
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25, minWidth: 0, flex: 1, fontSize: 12, textShadow: '0 1px 2px rgba(0,0,0,.6)' }}>
+                            {esLugar && !video && !documento && <PlaceOutlinedIcon sx={{ fontSize: 14, flexShrink: 0, opacity: 0.9 }} />}
+                            <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{rotulo}</Box>
+                          </Box>
+                        ) : <Box sx={{ flex: 1 }} />}
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25, flexShrink: 0, pointerEvents: 'auto', filter: 'drop-shadow(0 0 2px rgba(0,0,0,.7))' }}>
+                          {/* Por revisar: un punto arena entre los iconos, no una barra (rediseño 2026-10-19). */}
+                          {foto.estado === 'por_revisar' && <Box title="Por revisar" sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: PALETA.aviso, mr: 0.25 }} />}
+                          {foto.color && <Box title={`Color: ${foto.color}`} sx={{ width: 9, height: 9, borderRadius: '50%', bgcolor: hexColor(foto.color), boxShadow: '0 0 0 1.5px rgba(255,255,255,.85)', mr: 0.25 }} />}
+                          {foto.seleccion && <IconoSeleccion valor={foto.seleccion} sx={{ fontSize: 15 }} titleAccess={SELECCIONES.find((x) => x.valor === foto.seleccion)?.etiqueta} />}
+                          {(foto.n_versiones ?? 0) > 0 && <LayersOutlinedIcon sx={{ fontSize: 15 }} titleAccess={foto.n_versiones === 1 ? 'Tiene una versión editada' : `Tiene ${foto.n_versiones} versiones editadas`} />}
+                          {foto.version !== '0' && <TuneIcon sx={{ fontSize: 15 }} titleAccess="Editada" />}
+                          {foto.favorita && <StarIcon sx={{ fontSize: 16 }} titleAccess="Favorita" />}
+                        </Box>
                       </Box>
-                      {esVideo(foto) && (
-                        <Box sx={{ position: 'absolute', left: 4, bottom: 4, display: 'flex', alignItems: 'center', gap: 0.25, px: 0.5, borderRadius: 0.5, color: '#fff', bgcolor: 'rgba(0,0,0,.55)', fontSize: 12, fontWeight: 600 }}>
-                          <PlayCircleOutlineIcon sx={{ fontSize: 14 }} titleAccess="Video" />
-                          {duracionLegible(foto.duracion)}
+                      {/* Acciones rápidas (solo con cursor): favorita y abrir en grande. Marcar es la casilla de la otra esquina. */}
+                      {!soloMarcar && w >= 110 && (
+                        <Box className="fototeca-acciones" sx={{ position: 'absolute', top: 6, right: locales ? 22 : 6, display: 'none', gap: 0.5, opacity: 0, transition: 'opacity .12s',
+                          '@media (hover: hover)': { display: 'flex' } }}>
+                          {alFavorita && !foto.eliminada_en && (
+                            <Box component="button" type="button" title={foto.favorita ? 'Quitar de favoritas' : 'Marcar como favorita'} aria-label={foto.favorita ? 'Quitar de favoritas' : 'Marcar como favorita'} aria-pressed={foto.favorita}
+                              onClick={(e) => { e.stopPropagation(); alFavorita(foto) }} onKeyDown={(e) => e.stopPropagation()} sx={BOTON_SOBRE}>
+                              {foto.favorita ? <StarIcon sx={{ fontSize: 16 }} /> : <StarBorderIcon sx={{ fontSize: 16 }} />}
+                            </Box>
+                          )}
+                          <Box component="button" type="button" title="Abrir en grande" aria-label="Abrir en grande"
+                            onClick={(e) => { e.stopPropagation(); (alAmpliar ?? alAbrir)(indice) }} onKeyDown={(e) => e.stopPropagation()} sx={BOTON_SOBRE}>
+                            <OpenInFullIcon sx={{ fontSize: 14 }} />
+                          </Box>
                         </Box>
                       )}
                       {/* Copia local (2026-10-10): punto verde = ya está en este equipo; hueco = solo en la Mediateca. */}

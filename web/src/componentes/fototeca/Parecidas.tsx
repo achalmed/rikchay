@@ -37,7 +37,7 @@ function Miniatura({ foto, alto }: { foto: Foto; alto: number }) {
     }
   }, [foto])
   return (
-    <Box sx={{ height: alto, aspectRatio: String(foto.proporcion || 1), maxWidth: '100%', borderRadius: 1, bgcolor: 'action.hover',
+    <Box sx={{ height: alto, aspectRatio: String(foto.proporcion || 1), maxWidth: '100%', borderRadius: '8px', bgcolor: 'action.hover',
       backgroundImage: url ? `url(${url})` : 'none', backgroundSize: 'cover', backgroundPosition: 'center',
       opacity: foto.seleccion === 'rechazada' ? 0.45 : 1 }} />
   )

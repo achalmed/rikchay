@@ -18,6 +18,7 @@ import CircularProgress from '@mui/material/CircularProgress'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { useTheme } from '@mui/material/styles'
 import CloseIcon from '@mui/icons-material/Close'
+import CheckIcon from '@mui/icons-material/Check'
 import { api } from '@qillqa/tiqsi'
 import { COLORES, SELECCIONES, hexColor } from './modelo'
 
@@ -45,7 +46,7 @@ export function nombreFiltro(clave: string, valor: string): string {
   return NOMBRES[clave]?.[valor] ?? valor
 }
 
-const CORTO = 12
+const CORTO = 8
 
 function Faceta({ clave, opciones, actual, alElegir }: { clave: string; opciones: Opcion[]; actual: string | null; alElegir: (v: string | null) => void }) {
   const [todas, setTodas] = useState(false)
@@ -58,20 +59,28 @@ function Faceta({ clave, opciones, actual, alElegir }: { clave: string; opciones
   return (
     <Box sx={{ mb: 2 }}>
       <Typography variant="subtitle2" sx={{ mb: 0.75 }}>{TITULOS[clave]}</Typography>
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+      {/* En lista, con su cuenta a la derecha (nada de nubes de pastillas): lo elegido lleva su visto. */}
+      <Box sx={{ display: 'flex', flexDirection: 'column', mx: -1 }}>
         {visibles.map((o) => {
           const v = String(o.valor)
           const activo = actual === v
           const punto = clave === 'color' ? hexColor(v) : undefined
           return (
-            <Chip key={v} size="small" clickable color={activo ? 'primary' : 'default'} variant={activo ? 'filled' : 'outlined'}
-              icon={punto ? <Box component="span" sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: punto, ml: '6px !important', boxShadow: 'inset 0 0 0 1px rgba(0,0,0,.2)' }} /> : undefined}
-              label={`${clave === 'calificacion' ? `${v}+ ★` : nombreFiltro(clave, v)} · ${o.n}`}
-              onClick={() => alElegir(activo ? null : v)} />
+            <Box component="button" type="button" key={v} aria-pressed={activo} onClick={() => alElegir(activo ? null : v)}
+              sx={{ display: 'flex', alignItems: 'center', gap: 1, minHeight: 32, px: 1, border: 0, bgcolor: activo ? 'action.selected' : 'transparent', color: 'inherit', font: 'inherit', textAlign: 'left',
+                borderRadius: '6px', cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' }, '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' },
+                '@media (pointer: coarse)': { minHeight: 44 } }}>
+              {punto && <Box component="span" sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: punto, flexShrink: 0, boxShadow: 'inset 0 0 0 1px rgba(0,0,0,.2)' }} />}
+              <Box component="span" sx={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: activo ? 600 : 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {clave === 'calificacion' ? `${v} estrella${v === '1' ? '' : 's'} o más` : nombreFiltro(clave, v)}
+              </Box>
+              <Typography variant="caption" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>{o.n}</Typography>
+              <CheckIcon sx={{ fontSize: 16, visibility: activo ? 'visible' : 'hidden' }} />
+            </Box>
           )
         })}
         {lista.length > CORTO && (
-          <Button size="small" onClick={() => setTodas(!todas)}>{todas ? 'Menos' : `Todas (${lista.length})`}</Button>
+          <Button size="small" onClick={() => setTodas(!todas)} sx={{ alignSelf: 'flex-start', ml: 0.5 }}>{todas ? 'Ver menos' : `Ver todas (${lista.length})`}</Button>
         )}
       </Box>
     </Box>

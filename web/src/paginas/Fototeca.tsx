@@ -39,7 +39,6 @@ import Divider from '@mui/material/Divider'
 import TuneOutlinedIcon from '@mui/icons-material/TuneOutlined'
 import CheckIcon from '@mui/icons-material/Check'
 import Collapse from '@mui/material/Collapse'
-import Chip from '@mui/material/Chip'
 import Drawer from '@mui/material/Drawer'
 import Dialog from '@mui/material/Dialog'
 import DialogTitle from '@mui/material/DialogTitle'
@@ -76,13 +75,14 @@ import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import LinkIcon from '@mui/icons-material/Link'
 import BrandingWatermarkOutlinedIcon from '@mui/icons-material/BrandingWatermarkOutlined'
 import CampaignOutlinedIcon from '@mui/icons-material/CampaignOutlined'
-import { api, confirmar, EstadoVacio, Marco, paletaOscura, rol, usarPaleta } from '@qillqa/tiqsi'
+import { api, avisoBreve, BotonRecoger, confirmar, EstadoVacio, FranjaTitulo, Marco, paletaOscura, PestanaPanel, rol, usarPaleta, usePanelRecogido } from '@qillqa/tiqsi'
 import { SiempreOscuro } from '@qillqa/tiqsi/estilo'
 import Cuadricula, { AGRUPACIONES, type Agrupar } from '../componentes/fototeca/Cuadricula'
 import DialogoSubir, { type Clase as ClaseSubida, type EleccionSubida } from '../componentes/fototeca/DialogoSubir'
 import { carpetaLocal, elegirCarpetaLocal, guardarLocal, idsLocales, olvidarCarpetaLocal, permisoLocal, soportaCopiaLocal } from '../componentes/fototeca/copiaLocal'
 import LaptopOutlinedIcon from '@mui/icons-material/LaptopOutlined'
-import Visor from '../componentes/fototeca/Visor'
+import Visor, { ANCHO_FICHA } from '../componentes/fototeca/Visor'
+import PersonOutlineIcon from '@mui/icons-material/PersonOutline'
 import Editor from '../componentes/fototeca/Editor'
 import {
   type Lugar, ACEPTA, CATEGORIAS_MARCA, COLORES, FORMATOS_PRENSA, ESTADOS, ORDENES, PRESETS, SELECCIONES, esVideo, hexColor, seleccionDeTecla, type Album, type Facetas, type Foto, type Pagina, bajar, exportar, nombreMes, subirFotos, type AvanceSubida,
@@ -117,6 +117,12 @@ function leerTamano(): number {
     return 180
   }
 }
+
+/** Ancho del panel de vistas (px) y lo mínimo que debe quedarle a la cuadrícula para abrir la ficha al costado. */
+const ANCHO_PANEL = 260
+const MINIMO_CUADRICULA = 420
+/** Cuántas etiquetas o personas muestra el panel antes de «Ver todas». */
+const CORTO_PANEL = 8
 
 /** Los filtros de la dirección, como consulta para la API. */
 function consultaApi(p: URLSearchParams, q: string, orden: string): URLSearchParams {
@@ -159,6 +165,7 @@ function Panel({ f, p, ir, alNuevoAlbum, retratos }: {
   const PALETA = usarPaleta()
   const [abiertos, setAbiertos] = useState<Record<string, boolean>>({})
   const [masEtiquetas, setMasEtiquetas] = useState(false)
+  const [masPersonas, setMasPersonas] = useState(false)
   const anios = useMemo(() => {
     const g = new Map<string, { mes: string; n: number }[]>()
     for (const m of f?.meses ?? []) g.set(m.mes.slice(0, 4), [...(g.get(m.mes.slice(0, 4)) ?? []), m])
@@ -189,6 +196,13 @@ function Panel({ f, p, ir, alNuevoAlbum, retratos }: {
   )
   const semanas = (f?.vinculos ?? []).filter((v) => v.tipo === 'semana')
   const etiquetas = f?.etiquetas ?? []
+  const gente = f?.personas ?? []
+  const verMas = (abierto: boolean, cuantas: number, alPulsar: () => void) => (
+    <ListItemButton onClick={alPulsar} sx={{ py: 0.5, borderRadius: 1, mx: 0.5 }}>
+      <ListItemIcon sx={{ minWidth: 34 }}>{abierto ? <ExpandLessIcon fontSize="small" /> : <ExpandMoreIcon fontSize="small" />}</ListItemIcon>
+      <ListItemText primary={abierto ? 'Ver menos' : `Ver todas (${cuantas})`} primaryTypographyProps={{ fontSize: 13, color: 'text.secondary' }} />
+    </ListItemButton>
+  )
 
   return (
     <Box sx={{ py: 1 }}>
@@ -213,7 +227,7 @@ function Panel({ f, p, ir, alNuevoAlbum, retratos }: {
             return (
               <Tooltip key={c.color} title={`${COLORES.find((x) => x.valor === c.color)?.etiqueta ?? c.color} · ${c.n}`}>
                 <Box component="button" type="button" aria-pressed={activo} aria-label={`Color ${c.color}`} onClick={() => ir({ color: activo ? null : c.color })}
-                  sx={{ width: 20, height: 20, p: 0, border: 0, cursor: 'pointer', borderRadius: '50%', bgcolor: hexColor(c.color),
+                  sx={{ width: 24, height: 24, p: 0, border: 0, cursor: 'pointer', borderRadius: '50%', bgcolor: hexColor(c.color),
                     boxShadow: activo ? `0 0 0 2px ${PALETA.superficie}, 0 0 0 4px ${hexColor(c.color)}` : 'inset 0 0 0 1px rgba(0,0,0,.18)' }} />
               </Tooltip>
             )
@@ -226,32 +240,21 @@ function Panel({ f, p, ir, alNuevoAlbum, retratos }: {
         {(f?.albumes ?? []).map((a) => item(p.get('album') === String(a.id), <CollectionsOutlinedIcon fontSize="small" />, a.nombre, a.n, () => ir({ ...LIMPIO, album: String(a.id) }), a.id))}
         {f && f.albumes.length === 0 && <Typography variant="caption" color="text.secondary" sx={{ px: 2 }}>Aún no hay álbumes.</Typography>}
       </List>
+      {/* Etiquetas y personas, en lista ordenada por cuántas fotos tienen (nada de nubes de pastillas). */}
       {etiquetas.length > 0 && (
-        <Box>
-          {titulo('Etiquetas')}
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, px: 1.5 }}>
-            {(masEtiquetas ? etiquetas : etiquetas.slice(0, 14)).map((e) => (
-              <Chip key={e.valor} size="small" label={`${e.valor} · ${e.n}`} color={p.get('etiqueta') === e.valor ? 'primary' : 'default'}
-                variant={p.get('etiqueta') === e.valor ? 'filled' : 'outlined'}
-                onClick={() => ir({ ...LIMPIO, etiqueta: p.get('etiqueta') === e.valor ? null : e.valor })} />
-            ))}
-            {etiquetas.length > 14 && (
-              <Button size="small" onClick={() => setMasEtiquetas(!masEtiquetas)}>{masEtiquetas ? 'Menos' : `Todas (${etiquetas.length})`}</Button>
-            )}
-          </Box>
-        </Box>
+        <List dense disablePadding subheader={titulo('Etiquetas')}>
+          {(masEtiquetas ? etiquetas : etiquetas.slice(0, CORTO_PANEL)).map((e) => item(p.get('etiqueta') === e.valor, <LocalOfferOutlinedIcon fontSize="small" />, e.valor, e.n,
+            () => ir({ ...LIMPIO, etiqueta: p.get('etiqueta') === e.valor ? null : e.valor }), `etq-${e.valor}`))}
+          {etiquetas.length > CORTO_PANEL && verMas(masEtiquetas, etiquetas.length, () => setMasEtiquetas(!masEtiquetas))}
+        </List>
       )}
-      {(f?.personas.length ?? 0) > 0 && (
-        <Box>
-          {titulo('Personas')}
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, px: 1.5 }}>
-            {f!.personas.slice(0, 30).map((e) => (
-              <Chip key={e.valor} size="small" avatar={retratos.get(e.valor.toLowerCase()) ? <AvatarCara ruta={retratos.get(e.valor.toLowerCase())!} nombre={e.valor} tam={20} /> : undefined} label={`${e.valor} · ${e.n}`} color={p.get('persona') === e.valor ? 'primary' : 'default'}
-                variant={p.get('persona') === e.valor ? 'filled' : 'outlined'}
-                onClick={() => ir({ ...LIMPIO, persona: p.get('persona') === e.valor ? null : e.valor })} />
-            ))}
-          </Box>
-        </Box>
+      {gente.length > 0 && (
+        <List dense disablePadding subheader={titulo('Personas')}>
+          {(masPersonas ? gente : gente.slice(0, CORTO_PANEL)).map((e) => item(p.get('persona') === e.valor,
+            retratos.get(e.valor.toLowerCase()) ? <AvatarCara ruta={retratos.get(e.valor.toLowerCase())!} nombre={e.valor} tam={20} /> : <PersonOutlineIcon fontSize="small" />, e.valor, e.n,
+            () => ir({ ...LIMPIO, persona: p.get('persona') === e.valor ? null : e.valor }), `per-${e.valor}`))}
+          {gente.length > CORTO_PANEL && verMas(masPersonas, gente.length, () => setMasPersonas(!masPersonas))}
+        </List>
       )}
       {totalMarca > 0 && (
         <List dense disablePadding subheader={titulo('Marca')}>
@@ -389,6 +392,23 @@ export default function Fototeca() {
   const [abierta, setAbierta] = useState<number | null>(null)
   const [editando, setEditando] = useState<Foto | null>(null)
   const [panel, setPanel] = useState(false)
+  // Se recoge (2026-12-11, Edison: «ocultar y mostrar secciones» en todos los módulos).
+  // Solo en escritorio; el cajón del celular sigue con `panel`.
+  const [facetasOcultas, alternarFacetas] = usePanelRecogido('rikchay_fototeca_facetas')
+  // La ficha al costado (2026-12-13): en pantalla ancha, elegir una foto la abre junto a la cuadrícula. Recogida (se
+  // recuerda), las fotos se abren en grande como siempre. `enVentana`: esta foto se pidió a pantalla completa.
+  const [fichaOculta, alternarFicha] = usePanelRecogido('rikchay_fototeca_ficha')
+  const [enVentana, setEnVentana] = useState(false)
+  // El ancho de la página (no el de la ventana: en la vista dividida el módulo ocupa un panel). Se mide al cambiar.
+  const cajaPagina = useRef<HTMLDivElement>(null)
+  const [anchoPagina, setAnchoPagina] = useState(0)
+  useEffect(() => {
+    const el = cajaPagina.current
+    if (!el) return
+    const obs = new ResizeObserver(([e]) => setAnchoPagina(Math.floor(e.contentRect.width)))
+    obs.observe(el)
+    return () => obs.disconnect()
+  }, [])
   const [subida, setSubida] = useState<AvanceSubida | null>(null)
   // Cerrar o recargar la pestaña corta la subida: el navegador pregunta antes.
   const subiendo = subida !== null
@@ -564,6 +584,31 @@ export default function Fototeca() {
       return s
     })
     ultimo.current = indice
+  }
+
+  const yaDicho = useMemo(() => ({ lugar: p.get('lugar'), etiqueta: p.get('etiqueta') }), [p])
+  const cabeFicha = !angosta && anchoPagina - (facetasOcultas ? 0 : ANCHO_PANEL) - ANCHO_FICHA >= MINIMO_CUADRICULA
+  const fichaAlCostado = cabeFicha && !fichaOculta && !enVentana && !fotosAparte
+  const cerrarFoto = () => { setAbierta(null); setEnVentana(false); setFotosAparte(null) }
+  const abrir = (i: number) => { setEnVentana(false); setAbierta(i) }
+  const ampliar = (i: number) => { setEnVentana(true); setAbierta(i) }
+  /** Pasar de foto (flechas, deslizar): cerca del final de lo cargado se pide la página siguiente. */
+  const cambiarFoto = (i: number | null) => {
+    if (i === null) return cerrarFoto()
+    setAbierta(i)
+    if (!fotosAparte && i >= fotos.length - 3 && siguiente !== null && !cargando) void cargar(siguiente)
+  }
+
+  /** Acción rápida de la cuadrícula: poner o quitar de favoritas, con su «Deshacer». */
+  async function favorita(f: Foto, deshacer = true) {
+    try {
+      const nueva = await api<Foto>(`/api/fototeca/${f.id}`, { method: 'PATCH', body: JSON.stringify({ favorita: !f.favorita }) })
+      reemplazar(nueva)
+      recargarFacetas()
+      if (deshacer) avisoBreve(nueva.favorita ? 'En favoritas' : 'Fuera de favoritas', { etiqueta: 'Deshacer', alHacer: () => void favorita(nueva, false) })
+    } catch (e) {
+      avisar('error', e instanceof Error ? e.message : 'No se pudo guardar.')
+    }
   }
 
   const reemplazar = (f: Foto) => {
@@ -767,6 +812,7 @@ export default function Fototeca() {
     <Marco modulo="fototeca" oscuro fondo={PALETA.fondo} sinBotonModulo={n > 0 /* la barra de la selección ocupa abajo */}>
       <SiempreOscuro>
         <Box
+          ref={cajaPagina}
           sx={{ flex: 1, display: 'flex', minHeight: 0, position: 'relative' }}
           onDragEnter={(e) => { if (!soloLectura && e.dataTransfer.types.includes('Files')) { e.preventDefault(); setArrastrando(true) } }}
           onDragOver={(e) => { if (arrastrando) e.preventDefault() }}
@@ -778,8 +824,11 @@ export default function Fototeca() {
             if (!soloLectura) void subir(e.dataTransfer.files)
           }}
         >
-          {!angosta && (
-            <Box component="aside" sx={{ width: 260, flexShrink: 0, borderRight: '1px solid', borderColor: 'divider', bgcolor: 'background.paper', overflowY: 'auto', position: 'sticky', top: 'var(--marco-alto, 0px)', alignSelf: 'flex-start', maxHeight: 'calc(100dvh - var(--marco-alto, 0px))' }}>
+          {!angosta && !facetasOcultas && (
+            <Box component="aside" sx={{ width: ANCHO_PANEL, flexShrink: 0, borderRight: '1px solid', borderColor: 'divider', bgcolor: 'background.paper', overflowY: 'auto', position: 'sticky', top: 'var(--marco-alto, 0px)', alignSelf: 'flex-start', maxHeight: 'calc(100dvh - var(--marco-alto, 0px))' }}>
+              <Box sx={{ display: 'flex', justifyContent: 'flex-end', px: 0.5, pt: 0.5 }}>
+                <BotonRecoger lado="izquierda" alPulsar={alternarFacetas} rotulo="Ocultar los filtros" />
+              </Box>
               {panelContenido}
             </Box>
           )}
@@ -788,10 +837,43 @@ export default function Fototeca() {
           </Drawer>
 
           <Box sx={{ flex: 1, minWidth: 0, px: { xs: 1, sm: 2 }, pb: 10 }}>
-            {/* Barra: buscar, ordenar, tamaño y subir. */}
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 1.25, flexWrap: 'wrap' }}>
+            {/* La franja de la Mediateca (el mosaico, 2026-12-13): el nombre, la vista del panel con cuántas fotos hay y
+                cuántas están marcadas, cómo se ven (cuadrícula o mapa) y, debajo, buscar, filtrar, ordenar, el tamaño y subir.
+                Las piezas salen de los tokens del tema: dentro de `SiempreOscuro` la ficha es oscura en los dos modos. */}
+            <FranjaTitulo titulo="Mediateca"
+              nota={<>
+                <Box component="span" sx={{ fontWeight: 600, color: 'text.primary', display: 'inline-block', '&::first-letter': { textTransform: 'uppercase' } }}>{tituloVista}</Box>
+                {buscar && !enParecidas && <> con «{buscar}»</>}
+                {!enParecidas && cargando && !fotos.length && ' · Cargando…'}
+              </>}
+              contexto={enParecidas ? [] : [
+                !(cargando && !fotos.length) && { n: total, texto: 'fotos', uno: 'foto', siempre: true },
+                { n, texto: 'marcadas', uno: 'marcada' },
+              ]}
+              tras={(
+                <Box sx={{ ml: 'auto', display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0 }}>
+                  {!enParecidas && <ToggleButtonGroup size="small" exclusive value={enMapa ? 'mapa' : 'cuadricula'} onChange={(_, v) => v && ir({ vista: v === 'mapa' ? 'mapa' : null })} aria-label="Ver como">
+                    <ToggleButton value="cuadricula" aria-label="Cuadrícula" sx={{ px: 1 }}><Tooltip title="Cuadrícula"><GridViewOutlinedIcon fontSize="small" /></Tooltip></ToggleButton>
+                    <ToggleButton value="mapa" aria-label="Mapa" sx={{ px: 1 }}><Tooltip title="Mapa: dónde se tomó cada foto y los lugares con nombre"><MapOutlinedIcon fontSize="small" /></Tooltip></ToggleButton>
+                  </ToggleButtonGroup>}
+                  {albumActual && !soloLectura && (
+                    <>
+                      <Tooltip title="Cambiar nombre, fecha o descripción"><IconButton size="small" onClick={() => setAlbum(albumActual)}><EditOutlinedIcon fontSize="small" /></IconButton></Tooltip>
+                      <Tooltip title="Quitar el álbum (las fotos se quedan)"><IconButton size="small" onClick={() => void quitarAlbum()}><DeleteOutlineIcon fontSize="small" /></IconButton></Tooltip>
+                    </>
+                  )}
+                  {cabeFicha && fichaOculta && (
+                    <PestanaPanel flotante={false} lado="derecha" alPulsar={alternarFicha} rotulo="Abrir las fotos en una ficha al costado" />
+                  )}
+                </Box>
+              )}
+              sx={{ flexDirection: 'column', alignItems: 'stretch', gap: { xs: 1, md: 1.25 }, mt: { xs: 1, sm: 1.5 }, mb: 1.5, px: { xs: 1.5, md: 2.5 }, py: { xs: 1.5, md: 2 },
+                '& h2': { fontSize: { xs: 24, sm: 28, lg: 32 } }, '& > :last-child': { maxWidth: 'none', justifyContent: 'flex-start' } }}>
               {angosta && (
                 <IconButton onClick={() => setPanel(true)} aria-label="Álbumes y filtros"><FilterListIcon /></IconButton>
+              )}
+              {!angosta && facetasOcultas && (
+                <PestanaPanel flotante={false} lado="izquierda" alPulsar={alternarFacetas} rotulo="Mostrar los filtros" />
               )}
               <TextField size="small" placeholder="Buscar: título, pie, lugar, etiqueta, persona, archivo" value={q} onChange={(e) => setQ(e.target.value)}
                 sx={{ flex: '1 1 220px', bgcolor: 'background.paper' }}
@@ -883,7 +965,7 @@ export default function Fototeca() {
                   </Menu>
                 </>
               )}
-            </Box>
+            </FranjaTitulo>
 
             {subida && (
               <Box sx={{ mb: 1.5 }}>
@@ -900,25 +982,9 @@ export default function Fototeca() {
               </Box>
             )}
 
-            {/* Encabezado de la vista. */}
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1, minHeight: 32 }}>
-              <Typography sx={{ fontWeight: 600, fontSize: 16, '&::first-letter': { textTransform: 'uppercase' } }}>{tituloVista}</Typography>
-              {!enParecidas && <Typography variant="body2" color="text.secondary">{total} foto{total === 1 ? '' : 's'}</Typography>}
-              <Box sx={{ flex: 1 }} />
-              {!enParecidas && <ToggleButtonGroup size="small" exclusive value={enMapa ? 'mapa' : 'cuadricula'} onChange={(_, v) => v && ir({ vista: v === 'mapa' ? 'mapa' : null })} aria-label="Ver como">
-                <ToggleButton value="cuadricula" aria-label="Cuadrícula" sx={{ px: 1 }}><Tooltip title="Cuadrícula"><GridViewOutlinedIcon fontSize="small" /></Tooltip></ToggleButton>
-                <ToggleButton value="mapa" aria-label="Mapa" sx={{ px: 1 }}><Tooltip title="Mapa: dónde se tomó cada foto y los lugares con nombre"><MapOutlinedIcon fontSize="small" /></Tooltip></ToggleButton>
-              </ToggleButtonGroup>}
-              {albumActual && !soloLectura && (
-                <>
-                  <Tooltip title="Cambiar nombre, fecha o descripción"><IconButton size="small" onClick={() => setAlbum(albumActual)}><EditOutlinedIcon fontSize="small" /></IconButton></Tooltip>
-                  <Tooltip title="Quitar el álbum (las fotos se quedan)"><IconButton size="small" onClick={() => void quitarAlbum()}><DeleteOutlineIcon fontSize="small" /></IconButton></Tooltip>
-                </>
-              )}
-              {enPapelera && (
-                <Typography variant="caption" color="text.secondary">Lo que está aquí no se borra: se restaura cuando haga falta.</Typography>
-              )}
-            </Box>
+            {enPapelera && (
+              <Typography variant="caption" color="text.secondary" sx={{ display: { xs: 'none', sm: 'block' }, mb: 1, px: 0.5 }}>Lo que está aquí no se borra: se restaura cuando haga falta.</Typography>
+            )}
             {!enParecidas && <FiltrosActivos p={p} ir={ir} />}
             {albumActual?.descripcion && <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{albumActual.descripcion}</Typography>}
             {error && <Alert severity="error" sx={{ mb: 1 }}>{error}</Alert>}
@@ -942,7 +1008,8 @@ export default function Fototeca() {
                 accion={!soloLectura && !enPapelera ? <Button variant="outlined" startIcon={<UploadIcon />} onClick={() => elegirArchivos(null)}>Subir fotos</Button> : undefined}
               />
             ) : (
-              <Cuadricula fotos={fotos} alto={tamano} seleccion={seleccion} alMarcar={marcar} alAbrir={setAbierta}
+              <Cuadricula fotos={fotos} alto={tamano} seleccion={seleccion} alMarcar={marcar} alAbrir={abrir} alAmpliar={ampliar}
+                activa={fichaAlCostado && abierta !== null ? fotos[abierta]?.id ?? null : null} alFavorita={soloLectura || enPapelera ? undefined : (f) => void favorita(f)} yaDicho={yaDicho}
                 hayMas={siguiente !== null} cargando={cargando} alPedirMas={() => siguiente !== null && !cargando && void cargar(siguiente)}
                 agrupar={p.get('marca') || p.get('prensa') ? 'ninguno' : agrupar} albumes={new Map((facetas?.albumes ?? []).map((a) => [a.id, a.nombre]))} locales={locales} />
             )}
@@ -951,6 +1018,11 @@ export default function Fototeca() {
             )}
           </Box>
 
+          {/* El visor: al costado (una columna más de esta fila) o en su ventana a pantalla completa. Es uno solo. */}
+          <Visor fotos={fotosAparte ?? fotos} indice={abierta} alCambiarIndice={cambiarFoto} albumes={facetas?.albumes ?? []} lugares={lugares}
+            total={fotosAparte ? undefined : total} modo={fichaAlCostado ? 'costado' : 'ventana'} alAmpliar={() => setEnVentana(true)} alRecoger={() => { cerrarFoto(); alternarFicha() }}
+            etiquetas={etiquetasConocidas} personas={personasConocidas} soloLectura={soloLectura}
+            alActualizar={(f) => { reemplazar(f); recargarFacetas(); if (enParecidas) setVuelta((v) => v + 1) }} alEditar={setEditando} alPapelera={(f, m) => void papelera(f, m)} avisar={avisar} />
           {arrastrando && (
             <Box sx={{ position: 'absolute', inset: 8, zIndex: 5, border: `2px dashed ${PALETA.guinda}`, borderRadius: 2, bgcolor: `${PALETA.superficie}EB`, display: 'grid', placeItems: 'center', pointerEvents: 'none' }}>
               <Box sx={{ textAlign: 'center', color: 'primary.main' }}>
@@ -964,7 +1036,7 @@ export default function Fototeca() {
         {/* Barra de acciones en lote. */}
         {n > 0 && (
           <Paper elevation={6} sx={{
-            position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: { xs: 'calc(70px + env(safe-area-inset-bottom, 0px))', sm: 'calc(var(--qillqa-barra-inferior, 0px) + 16px)' }, zIndex: (t) => t.zIndex.appBar,
+            position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: { xs: 'max(calc(70px + env(safe-area-inset-bottom, 0px)), calc(var(--qillqa-barra-inferior, 0px) + 8px))', sm: 'calc(var(--qillqa-barra-inferior, 0px) + 16px)' }, zIndex: (t) => t.zIndex.appBar,
             display: 'flex', alignItems: 'center', gap: 0.25, px: 1, py: 0.5, borderRadius: 3, maxWidth: 'calc(100vw - 16px)', overflowX: 'auto',
           }}>
             <Tooltip title="Soltar la selección (Esc)"><IconButton size="small" onClick={() => setSeleccion(new Set())}><CloseIcon fontSize="small" /></IconButton></Tooltip>
@@ -1020,9 +1092,6 @@ export default function Fototeca() {
           {menu?.cual === 'descargar' && PRESETS.map((x) => <MenuItem key={x.clave} onClick={() => void descargar(x.clave)}>{x.etiqueta}</MenuItem>)}
         </Menu>
 
-        <Visor fotos={fotosAparte ?? fotos} indice={abierta} alCambiarIndice={(i) => { setAbierta(i); if (i === null) setFotosAparte(null) }} albumes={facetas?.albumes ?? []} lugares={lugares}
-          etiquetas={etiquetasConocidas} personas={personasConocidas} soloLectura={soloLectura}
-          alActualizar={(f) => { reemplazar(f); recargarFacetas(); if (enParecidas) setVuelta((v) => v + 1) }} alEditar={setEditando} alPapelera={(f, m) => void papelera(f, m)} avisar={avisar} />
         <Editor foto={editando} alCerrar={() => setEditando(null)} alGuardar={reemplazar} avisar={avisar} />
         <Filtros abierto={filtrando} alCerrar={() => setFiltrando(false)} consulta={consulta} p={p} ir={ir} total={total} />
         <DialogoAlbum album={album} alCerrar={() => setAlbum(null)} alGuardar={guardarAlbum} />

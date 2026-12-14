@@ -6,6 +6,27 @@ estado: activo
 
 ## [Unreleased]
 
+- **La Mediateca lleva su franja** (2026-12-13, el lenguaje del Inicio de Qillqa, siempre en oscuro): el título, qué se
+  está viendo y cuántas fotos son, con el buscador, los filtros, la vista y «Subir» en la misma pieza.
+
+- **Mediateca: la etiqueta sobre la imagen y la ficha al costado** (2026-12-13, Edison, con paneles de ejemplo a la vista:
+  neutros, el color lo ponen las fotos; movimiento sutil). Solo web, con la API que ya había.
+  - cuadrícula: fotos con esquinas de 8 px y separación pareja; al pie, sobre un degradado suave, lo que ayuda a
+    reconocerla (video y duración, documento y tipo, o el lugar; sin lugar, su primera etiqueta; lo que ya dice el filtro
+    puesto no se repite) y sus marcas. Con el cursor encima la foto se acerca apenas y asoman «favorita» (con «Deshacer»)
+    y «abrir en grande»; con el dedo siguen la casilla y la pulsación larga. Todo es CSS: nada se mide por foto; solo las
+    primeras filas entran escalonadas;
+  - ficha al costado: en pantalla ancha, elegir una foto la abre junto a la cuadrícula (la foto grande, sus acciones y
+    sus datos), con ←/→ se pasa sin cerrarla (cerca del final pide la página siguiente), Esc la cierra y la foto abierta
+    lleva un anillo. Se recoge y se recuerda (`rikchay_fototeca_ficha`): recogida, las fotos se abren a pantalla
+    completa como antes. Es el mismo `Visor` con `modo="costado"`: acciones y campos se escriben una vez. En el celular
+    y en un panel angosto de la vista dividida sigue el visor completo. Marcar caras pasa a la ventana;
+  - presentación: título con su línea de contexto (cuántas hay, cuántas marcadas, qué se busca; la cifra llega contando);
+  - nada de nubes de pastillas: etiquetas y personas del panel, las facetas del cajón de filtros y «Se usa en» de la
+    ficha pasan a listas con su cuenta; los puntos de color del panel, de 20 a 24 px; «Parecidas», con las mismas esquinas.
+- **Mediateca: los filtros se ocultan** (2026-12-11, Edison: «ocultar y mostrar secciones… en todos los módulos»): el panel de facetas y álbumes se recoge y deja más fotos por fila.
+  Cada elección se recuerda en el equipo; la pieza común es `usePanelRecogido`, `BotonRecoger` y `PestanaPanel` de Tiqsi
+  (`tiqsi/web/src/recoger.tsx`). Solo en escritorio.
 - **Lo que nada usa, la papelera en lote y el borrado definitivo** (2026-11-23, Edison; `rikchay/limpieza.py`). «medios.v2»
   suma `sin_uso` (los medios vigentes sin uso, álbum, vínculo, versión ni marca de nadie, con su certeza: alta solo si
   alguien los rechazó; y los archivos de la carpeta que ninguna ficha nombra), `papelera_lote`, `restaurar_lote`,
