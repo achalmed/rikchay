@@ -4,7 +4,8 @@
 Antes el proxy de Prensa leía y escribía las tablas de la Mediateca con su sesión. Ahora pide operaciones, y cada una
 abre su propia sesión de la base de la Mediateca y hace su commit:
 
-- `fotos_para_editor(album, limite)`: las fotos que el selector de un editor ofrece (públicas y las de un álbum);
+- `fotos_para_editor(album, limite, todas)`: lo que el banco de un editor ofrece; con `todas` (2026-12-15), lo mismo que
+  la Mediateca muestra en «Todas», fotos y videos (antes, solo las públicas y las de un álbum);
 - `foto_vigente(foto_id)`: lo que hace falta para darle a un editor una foto (su archivo, su huella y sus ajustes);
 - `pieza_vigente(archivo, ambito)`: una pieza ya guardada, por su ruta en la Mediateca, para descargarla;
 - `ingresar(ruta, nombre, usuario_id, …)`: lo que un editor exporta o recibe entra a la Mediateca, una sola vez por
@@ -49,18 +50,35 @@ def _ficha(f: mm.Foto, album: str = "") -> dict:
             "tomada_en": f.tomada_en.isoformat() if f.tomada_en else None}
 
 
-async def fotos_para_editor(album: str = "", limite: int = 300) -> list[dict]:
-    """Las fotos (no videos) públicas o del álbum `album` (sin distinguir mayúsculas), las más recientes primero."""
+async def fotos_para_editor(album: str = "", limite: int | None = 300, *, todas: bool = False) -> list[dict]:
+    """Las fotos (no videos) públicas o del álbum `album` (sin distinguir mayúsculas), las más recientes primero.
+
+    Con `todas` (2026-12-15), lo que la Mediateca muestra en «Todas»: sus mismos filtros por omisión
+    (`ft.leer_filtros()`: fuera de la papelera, ámbito «actividad», sin las versiones editadas sueltas) y su mismo orden
+    («Más recientes»), fotos y videos, sin tope si `limite` es None. Edison: «Prensa depende de la Mediateca»; su banco
+    ve lo que ella ve, con lo necesario para buscar y agrupar igual (fecha, álbum, etiquetas, lugar, pie)."""
     async with SesionMediateca() as sesion:
         albumes = {a.id: a.nombre for a in (await sesion.execute(select(mm.AlbumFoto))).scalars().all()}
+        if todas:
+            consulta = select(mm.Foto).where(*ft.condiciones(ft.leer_filtros())).order_by(*ft.orden("reciente"))
+            if limite:
+                consulta = consulta.limit(limite)
+            return [_ficha_banco(f, albumes.get(f.album_id, "")) for f in (await sesion.execute(consulta)).scalars().all()]
         del_album = [i for i, n in albumes.items() if album and n.strip().lower() == album.strip().lower()]
         cond = mm.Foto.estado == "publica"
         if del_album:
             cond = or_(cond, mm.Foto.album_id.in_(del_album))
         fotos = (await sesion.execute(
             select(mm.Foto).where(mm.Foto.eliminada_en.is_(None), mm.Foto.medio == "foto", cond)
-            .order_by(mm.Foto.tomada_en.desc(), mm.Foto.id.desc()).limit(limite))).scalars().all()
+            .order_by(mm.Foto.tomada_en.desc(), mm.Foto.id.desc()).limit(limite or 300))).scalars().all()
         return [_ficha(f, albumes.get(f.album_id, "")) for f in fotos]
+
+
+def _ficha_banco(f: mm.Foto, album: str) -> dict:
+    """La ficha de una foto para el banco de un editor: la de siempre y lo que la Mediateca usa para buscar y agrupar."""
+    return {**_ficha(f, album), "tomada_en": f.tomada_en.astimezone(ft.zona()).isoformat() if f.tomada_en else None,
+            "etiquetas": list(f.etiquetas or []), "lugar": f.lugar or "", "favorita": bool(f.favorita),
+            "duracion": f.duracion, "ancho": f.ancho or 0, "alto": f.alto or 0}
 
 
 async def foto_vigente(foto_id: int) -> dict | None:

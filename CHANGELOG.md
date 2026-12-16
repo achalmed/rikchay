@@ -6,6 +6,21 @@ estado: activo
 
 ## [Unreleased]
 
+- **Prensa ve lo que la Mediateca muestra en «Todas»** (2026-12-15, Edison: «Prensa depende de la Mediateca»).
+  `fotos_para_editor(todas=True, limite=None)` devuelve, para el banco de los editores, lo mismo que la lista «Todas»
+  (sus filtros por omisión y su orden «Más recientes»), fotos y videos, con fecha, álbum, etiquetas, lugar y pie. Antes
+  el banco solo recibía las públicas y las del álbum «Prensa», con tope de 300 (304 frente a 1 146) y sin videos.
+
+- **`favorita` al subir** (2026-12-15): `POST /subir` acepta `favorita=true` y deja marcadas las que llegan (nuevas o
+  que ya estaban). Lo manda el Atajo del iPhone que sube solas las favoritas de la galería, con un token de alcance
+  «mediateca» de Qillqa, que solo vale en `/subir` y `/existen`.
+
+- **Subir desde el celular, más rápido y siempre con el original** (2026-12-15, Edison: «subo 100 fotos del celular y
+  demora mucho»). Medido: el servidor tarda 0,35 s por foto de 12 MP; lo lento era que el navegador revisaba las 100
+  huellas antes de mandar la primera. Ahora revisa y envía a la vez: la primera foto sale apenas se sabe que no
+  estaba (consultas de duplicados por tandas de 4 y luego de 24), van cuatro a la vez (antes tres) y el porcentaje
+  cuenta lo que ya estaba como hecho, así nunca retrocede. Las que ya estaban entran al álbum o a la semana al final.
+
 - **La Mediateca lleva su franja** (2026-12-13, el lenguaje del Inicio de Qillqa, siempre en oscuro): el título, qué se
   está viendo y cuántas fotos son, con el buscador, los filtros, la vista y «Subir» en la misma pieza.
 

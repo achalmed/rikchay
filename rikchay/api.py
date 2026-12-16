@@ -379,6 +379,7 @@ async def subir(
     album_id: int | None = Form(None),
     semana_id: int | None = Form(None),
     actividad: str = Form(""),
+    favorita: bool = Form(False),
     usuario: Usuario = Depends(usuario_actual),
     sesion: AsyncSession = Depends(obtener_sesion_mediateca),
 ) -> dict:
@@ -388,7 +389,10 @@ async def subir(
     Con `semana_id` (y `actividad`), son fotos de una Semana de Representación (2026-10-10):
     además de entrar aquí, pasan al banco de trabajo de esa semana —la carpeta donde se
     procesan y eligen para el informe— y quedan registradas en su actividad. La Fototeca sigue
-    siendo la única biblioteca; el banco es su copia de trabajo."""
+    siendo la única biblioteca; el banco es su copia de trabajo.
+
+    Con `favorita`, las que lleguen (nuevas o que ya estaban) quedan marcadas como favoritas: lo manda el Atajo del
+    iPhone que sube solas las favoritas de la galería (2026-12-15, con un token de alcance «mediateca»)."""
     _puede_escribir(usuario)
     if album_id is not None and await sesion.get(AlbumFoto, album_id) is None:
         raise HTTPException(404, "Álbum no encontrado.")
@@ -425,6 +429,8 @@ async def subir(
             tmp.unlink(missing_ok=True)
             rechazadas.append({"nombre": nombre, "motivo": str(e)})
             continue
+        if favorita and foto.eliminada_en is None:
+            foto.favorita = True
         # Cada foto se confirma al llegar: si la conexión se corta a mitad de la tanda, lo ya
         # recibido queda (y la siguiente vez sale como «ya estaba») en vez de perderse.
         await sesion.commit()

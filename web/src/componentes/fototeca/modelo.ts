@@ -326,7 +326,7 @@ export interface AvanceSubida {
 
 /** Más grande que esto no se lee entero en el navegador para su huella: lo resuelve el servidor. */
 const HUELLA_MAXIMA = 300 * 1024 * 1024
-const EN_PARALELO = 3
+const EN_PARALELO = 4
 const INTENTOS = 4
 
 /** SHA-256 del archivo, la misma huella que guarda el servidor; null si el navegador no puede
@@ -396,10 +396,13 @@ const espera = (ms: number) => new Promise((r) => setTimeout(r, ms))
  * los duplicados al subir»):
  *   1. calcula en el navegador la huella de cada archivo y pregunta cuáles ya están
  *      (`/api/fototeca/existen`): lo que ya está no se envía, y elegir dos veces lo mismo tampoco;
- *   2. envía una foto por petición, tres a la vez; una que falla por la red o el servidor se
+ *   2. envía una foto por petición, cuatro a la vez; una que falla por la red o el servidor se
  *      reintenta y, si no hay caso, se informa sin detener las demás.
+ * Las dos cosas van a la vez (2026-12-15, Edison: «subo 100 fotos del celular y demora mucho»): la primera foto
+ * sale apenas se sabe que no estaba, en vez de esperar a que se revisen todas. Siempre va el original.
  * Volver a elegir las mismas 900 tras un corte retoma donde quedó: lo subido sale «ya estaba».
- * Con un álbum o una semana elegidos, las que ya estaban entran igual en ellos (`/asociar`).
+ * Con un álbum o una semana elegidos, las que ya estaban entran igual en ellos (`/asociar`, al final: para entonces
+ * el álbum de la actividad ya lo creó la primera foto enviada).
  */
 export async function subirFotos(
   archivos: File[],
@@ -411,42 +414,18 @@ export async function subirFotos(
   alResolver?: (a: File) => void,
 ): Promise<ResultadoSubida> {
   const salida: ResultadoSubida = { nuevas: [], duplicadas: [], rechazadas: [], repetidas_en_seleccion: 0, semana: null }
-  const av: AvanceSubida = { fase: 'revisando', listos: 0, archivos: archivos.length, enviado: 0, total: 0, yaEstaban: 0, fallaron: 0 }
-  alAvanzar({ ...av })
-
-  // 1. Huellas (de a cuatro: leer el archivo es lo que tarda) y lo que ya está.
-  const huellas: (string | null)[] = new Array(archivos.length).fill(null)
-  await enParalelo(archivos, 4, async (a, i) => {
-    huellas[i] = await huellaDe(a)
-    av.listos++
-    alAvanzar({ ...av })
-  })
-  const vistas = new Set<string>()
-  const porEnviar: File[] = []
-  const porPreguntar = new Map<string, File>()
-  archivos.forEach((a, i) => {
-    const h = huellas[i]
-    if (!h) return porEnviar.push(a)
-    if (vistas.has(h)) { alResolver?.(a); return void salida.repetidas_en_seleccion!++ }
-    vistas.add(h)
-    porPreguntar.set(h, a)
-  })
-  const lista = [...porPreguntar.keys()]
-  for (let i = 0; i < lista.length; i += 1000) {
-    let ya: Record<string, { id: number; en_papelera: boolean }> = {}
-    try {
-      ya = (await api<{ existen: typeof ya }>('/api/fototeca/existen', { method: 'POST', body: JSON.stringify({ sha256: lista.slice(i, i + 1000) }) })).existen
-    } catch {
-      /* sin la consulta, se envían: el servidor igual reconoce las repetidas */
-    }
-    for (const h of lista.slice(i, i + 1000)) {
-      const a = porPreguntar.get(h)!
-      if (ya[h]) { salida.duplicadas.push({ nombre: a.name, id: ya[h].id, en_papelera: ya[h].en_papelera }); alResolver?.(a) }
-      else porEnviar.push(a)
-    }
+  // El total son todos los bytes elegidos: lo que ya estaba cuenta como hecho, así el porcentaje nunca retrocede.
+  const av: AvanceSubida = {
+    fase: 'revisando', listos: 0, archivos: archivos.length, enviado: 0,
+    total: archivos.reduce((s, a) => s + a.size, 0), yaEstaban: 0, fallaron: 0,
   }
-  const ordenOriginal = new Map(archivos.map((a, i) => [a, i]))
-  porEnviar.sort((x, y) => ordenOriginal.get(x)! - ordenOriginal.get(y)!)
+  const enCurso = new Map<File, number>()
+  let hecho = 0
+  const avisar = () => {
+    av.enviado = hecho + [...enCurso.values()].reduce((s, n) => s + n, 0)
+    alAvanzar({ ...av })
+  }
+  avisar()
 
   const extra: Record<string, string> = {}
   if (albumId) extra.album_id = String(albumId)
@@ -458,37 +437,77 @@ export async function subirFotos(
     if (!s) return
     salida.semana = { fotos: [...(salida.semana?.fotos ?? []), ...s.fotos], repetidas: [...(salida.semana?.repetidas ?? []), ...s.repetidas] }
   }
-  // Las que ya estaban, al álbum o la semana elegidos (antes de subir: así el álbum de la
-  // actividad se crea una sola vez).
-  const yaEstaban = salida.duplicadas.filter((d) => !d.en_papelera).map((d) => d.id)
-  // De a 2000 (lo que acepta el servidor; 2026-10-22: con más, todo el lote fallaba en silencio).
-  for (let i = 0; (albumId || semana) && i < yaEstaban.length; i += 2000) {
-    try {
-      const r = await api<{ semana: ResultadoSubida['semana'] }>('/api/fototeca/asociar', {
-        method: 'POST',
-        body: JSON.stringify({ ids: yaEstaban.slice(i, i + 2000), album_id: albumId, semana_id: semana?.id ?? null, actividad: semana?.actividad ?? '' }),
-      })
-      sumarSemana(r.semana)
-    } catch {
-      /* quedan en la Mediateca; se pueden mover desde ahí */
+  /** Un archivo que no hace falta enviar (ya estaba o se eligió dos veces). */
+  const sinEnviar = (a: File) => {
+    hecho += a.size
+    av.listos++
+    av.yaEstaban++
+    alResolver?.(a)
+    avisar()
+  }
+
+  // La cola de envío: la llena la revisión y la vacían los que envían.
+  const porEnviar: File[] = []
+  const esperando: (() => void)[] = []
+  let revisionTerminada = false
+  const despertar = () => esperando.splice(0).forEach((f) => f())
+  const encolar = (a: File) => { porEnviar.push(a); despertar() }
+  const siguiente = async (): Promise<File | null> => {
+    for (;;) {
+      if (porEnviar.length) return porEnviar.shift()!
+      if (revisionTerminada) return null
+      await new Promise<void>((r) => esperando.push(r))
     }
   }
 
-  // 2. Envío.
-  av.fase = 'subiendo'
-  av.listos = salida.duplicadas.length + salida.repetidas_en_seleccion!
-  av.yaEstaban = av.listos
-  av.total = porEnviar.reduce((s, a) => s + a.size, 0)
-  alAvanzar({ ...av })
-  const enCurso = new Map<File, number>()
-  let terminado = 0
-  const avisar = () => {
-    av.enviado = terminado + [...enCurso.values()].reduce((s, n) => s + n, 0)
-    alAvanzar({ ...av })
+  // 1. Revisión: huellas (de a cuatro: leer el archivo es lo que tarda) y, por tandas cortas, cuáles ya están.
+  const deExisten: number[] = []
+  const vistas = new Set<string>()
+  let porPreguntar: [string, File][] = []
+  const preguntar = async () => {
+    const lote = porPreguntar
+    porPreguntar = []
+    if (!lote.length) return
+    let ya: Record<string, { id: number; en_papelera: boolean }> = {}
+    try {
+      ya = (await api<{ existen: typeof ya }>('/api/fototeca/existen', { method: 'POST', body: JSON.stringify({ sha256: lote.map(([h]) => h) }) })).existen
+    } catch {
+      /* sin la consulta, se envían: el servidor igual reconoce las repetidas */
+    }
+    for (const [h, a] of lote) {
+      if (!ya[h]) { encolar(a); continue }
+      salida.duplicadas.push({ nombre: a.name, id: ya[h].id, en_papelera: ya[h].en_papelera })
+      if (!ya[h].en_papelera) deExisten.push(ya[h].id)
+      sinEnviar(a)
+    }
   }
+  // La primera tanda es chica para que el envío arranque enseguida; las siguientes, más grandes.
+  let tanda = 4
+  const revision = (async () => {
+    try {
+      await enParalelo(archivos, 4, async (a) => {
+        const h = await huellaDe(a)
+        if (!h) return encolar(a)
+        if (vistas.has(h)) { salida.repetidas_en_seleccion!++; return sinEnviar(a) }
+        vistas.add(h)
+        porPreguntar.push([h, a])
+        if (porPreguntar.length >= tanda) {
+          tanda = 24
+          await preguntar()
+        }
+      })
+      await preguntar()
+    } finally {
+      revisionTerminada = true
+      despertar()
+    }
+  })()
+
+  // 2. Envío.
   let sesionCerrada = false
   const una = async (a: File) => {
     if (sesionCerrada) return
+    if (av.fase === 'revisando') { av.fase = 'subiendo'; avisar() }
     for (let intento = 1; ; intento++) {
       try {
         const r = await enviarUno(a, extra, (n) => { enCurso.set(a, n); avisar() })
@@ -520,14 +539,37 @@ export async function subirFotos(
       }
     }
     enCurso.delete(a)
-    terminado += a.size
+    hecho += a.size
     av.listos++
     if (!sesionCerrada) alResolver?.(a)
     avisar()
   }
-  // Con una semana, la primera va sola: crea el álbum de la actividad que usarán las demás.
-  if (semana && porEnviar.length) await una(porEnviar[0])
-  await enParalelo(semana ? porEnviar.slice(1) : porEnviar, EN_PARALELO, una)
+  const trabajador = async () => {
+    for (let a = await siguiente(); a; a = await siguiente()) await una(a)
+  }
+  const envio = (async () => {
+    // Con una semana, la primera va sola: crea el álbum de la actividad que usarán las demás.
+    if (semana) {
+      const primera = await siguiente()
+      if (primera) await una(primera)
+    }
+    await Promise.all(Array.from({ length: EN_PARALELO }, trabajador))
+  })()
+  await Promise.all([revision, envio])
+
+  // Las que ya estaban, al álbum o la semana elegidos.
+  // De a 2000 (lo que acepta el servidor; 2026-10-22: con más, todo el lote fallaba en silencio).
+  for (let i = 0; (albumId || semana) && i < deExisten.length; i += 2000) {
+    try {
+      const r = await api<{ semana: ResultadoSubida['semana'] }>('/api/fototeca/asociar', {
+        method: 'POST',
+        body: JSON.stringify({ ids: deExisten.slice(i, i + 2000), album_id: albumId, semana_id: semana?.id ?? null, actividad: semana?.actividad ?? '' }),
+      })
+      sumarSemana(r.semana)
+    } catch {
+      /* quedan en la Mediateca; se pueden mover desde ahí */
+    }
+  }
   return salida
 }
 
